@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"io"
 	"strconv"
 
@@ -24,11 +25,11 @@ func runApply(args []string, stdout io.Writer) error {
 			}
 			p, cerr := strconv.Atoi(v)
 			if cerr != nil || p <= 0 || p > 65535 {
-				return &ExitError{Code: 2, Err: fmt.Errorf("--listen 需要 1-65535 的端口")}
+				return &ExitError{Code: 2, Err: fmt.Errorf("%s", i18n.T("cli.cfg.bad_listen"))}
 			}
 			port = p
 		default:
-			return &ExitError{Code: 2, Err: fmt.Errorf("未知选项 %q", a)}
+			return &ExitError{Code: 2, Err: fmt.Errorf(i18n.T("cli.unknown_option"), a)}
 		}
 	}
 
@@ -47,27 +48,27 @@ func runApply(args []string, stdout io.Writer) error {
 		return err
 	}
 
-	fmt.Fprintf(stdout, "配置文件   : %s\n", res.ConfigPath)
+	fmt.Fprintf(stdout, i18n.T("cli.cfg.config_file"), res.ConfigPath)
 	if res.BackupMade {
-		fmt.Fprintf(stdout, "已备份原文 : %s\n", res.BackupPath)
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.backed_up"), res.BackupPath)
 	} else {
-		fmt.Fprintf(stdout, "备份       : %s（已存在，未覆盖）\n", res.BackupPath)
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.backup_exists"), res.BackupPath)
 	}
 	if len(res.InjectedKey) > 0 {
-		fmt.Fprintf(stdout, "注入的键   : %v\n", res.InjectedKey)
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.keys"), res.InjectedKey)
 	} else {
-		fmt.Fprintln(stdout, "注入的键   : （均已存在）")
+		fmt.Fprint(stdout, i18n.T("cli.cfg.keys_all"))
 	}
 	if res.Provider != "" {
-		fmt.Fprintf(stdout, "激活 provider: %s\n", res.Provider)
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.provider"), res.Provider)
 	}
 	if res.NewBaseURL != "" {
-		fmt.Fprintf(stdout, "base_url   : %s → %s\n", res.OldBaseURL, res.NewBaseURL)
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.base_url"), res.OldBaseURL, res.NewBaseURL)
 	}
 	for _, w := range res.Warnings {
-		fmt.Fprintf(stdout, "提示       : %s\n", w)
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.warn"), w)
 	}
-	fmt.Fprintln(stdout, "\n完成。撤销请执行: helmx remove")
+	fmt.Fprintln(stdout, i18n.T("cli.cfg.done"))
 	return nil
 }
 
@@ -82,7 +83,7 @@ func runRemove(args []string, stdout io.Writer) error {
 		case "--force":
 			force = true
 		default:
-			return &ExitError{Code: 2, Err: fmt.Errorf("未知选项 %q（可用: --keep-proxy-backup, --force, --help）", a)}
+			return &ExitError{Code: 2, Err: fmt.Errorf(i18n.T("cli.cfg.bad_remove_opt"), a)}
 		}
 	}
 
@@ -96,16 +97,16 @@ func runRemove(args []string, stdout io.Writer) error {
 		return err
 	}
 	if res.NothingToDo {
-		fmt.Fprintln(stdout, "没有可还原的备份，无需操作")
+		fmt.Fprintln(stdout, i18n.T("cli.cfg.nothing"))
 		return nil
 	}
-	fmt.Fprintf(stdout, "已从备份还原: %s\n", res.ConfigPath)
+	fmt.Fprintf(stdout, i18n.T("cli.cfg.restored"), res.ConfigPath)
 	if len(res.ExtraKeys) > 0 {
-		fmt.Fprintf(stdout, "注意: 备份比当前配置旧，以下 %d 个键已被强制覆盖（--force）: %v\n",
+		fmt.Fprintf(stdout, i18n.T("cli.cfg.force_overwrote"),
 			len(res.ExtraKeys), res.ExtraKeys)
 	}
 	if res.ProxyBakKept {
-		fmt.Fprintln(stdout, "base_url 还原点已保留")
+		fmt.Fprintln(stdout, i18n.T("cli.cfg.point_kept"))
 	}
 	return nil
 }

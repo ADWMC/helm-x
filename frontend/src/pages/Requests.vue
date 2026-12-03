@@ -4,11 +4,13 @@
 // 这是 P2/P3/P8 这类问题的**唯一可视证据来源**（PLAN.md N4）：
 // 每个请求一行，显示判定结果与补救动作。旧版只能 findstr 日志。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo, isDesktop, type RequestRecord } from '@/api/backend'
 import { useVerdictStyle, type Verdict } from '@/composables/useVerdictStyle'
 import VerdictBadge from '@/components/VerdictBadge.vue'
 import { useRequestStream } from '@/composables/useRequestStream'
 
+const { t } = useI18n()
 const { styleOf, all } = useVerdictStyle()
 
 const rows = ref<RequestRecord[]>([])
@@ -99,18 +101,16 @@ function fmtTime(ts: string): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-// 补救动作的中文说明（术语表见 DESIGN.md §4.2）
-const ACTION_LABEL: Record<string, string> = {
-  none: '—',
-  retry: '重建会话重发',
-  attach_marker: '附加标记',
-  pass_through: '原样返回',
+// 补救动作的本地化文案（术语表见 DESIGN.md §4.2）
+const KNOWN_ACTIONS = ['none', 'retry', 'attach_marker', 'pass_through']
+function actionLabel(a: string): string {
+  return KNOWN_ACTIONS.includes(a) ? t(`action.${a}`) : a
 }
 </script>
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
   <div v-if="errMsg" class="alert alert-error mb-4 py-2 text-[12px]">
     <span>{{ errMsg }}</span>
@@ -123,7 +123,7 @@ const ACTION_LABEL: Record<string, string> = {
       :class="filter === 'all' ? 'btn-primary' : 'btn-ghost'"
       @click="filter = 'all'"
     >
-      全部 {{ rows.length }}
+      {{ t('requests.filterAll', { n: rows.length }) }}
     </button>
     <button
       v-for="v in all()"
@@ -139,28 +139,28 @@ const ACTION_LABEL: Record<string, string> = {
     <input
       v-model="search"
       class="input input-sm ml-auto w-48"
-      placeholder="过滤路径或备注"
+      :placeholder="t('requests.searchPlaceholder')"
       type="search"
     />
   </div>
 
-  <SectionCard title="请求记录" :meta="filtered.length ? `${filtered.length} 条` : ''">
+  <SectionCard :title="t('requests.title')" :meta="filtered.length ? t('requests.metaCount', { n: filtered.length }) : ''">
     <template #action>
-      <button class="btn btn-xs btn-ghost active:scale-[.97]" @click="api.clearRequests().then(load)">清空</button>
+      <button class="btn btn-xs btn-ghost active:scale-[.97]" @click="api.clearRequests().then(load)">{{ t('requests.clear') }}</button>
     </template>
 
     <div v-if="filtered.length" class="overflow-x-auto">
       <table class="table table-sm table-zebra">
         <thead>
           <tr class="text-[12px]">
-            <th class="w-32">时间</th>
-            <th class="w-16">会话</th>
-            <th>路径</th>
-            <th class="w-28">大小</th>
-            <th class="w-28">判定</th>
-            <th class="w-28">补救</th>
-            <th class="w-16 text-right">上游</th>
-            <th class="w-20 text-right">耗时</th>
+            <th class="w-32">{{ t('requests.col.time') }}</th>
+            <th class="w-16">{{ t('requests.col.session') }}</th>
+            <th>{{ t('requests.col.path') }}</th>
+            <th class="w-28">{{ t('requests.col.size') }}</th>
+            <th class="w-28">{{ t('requests.col.verdict') }}</th>
+            <th class="w-28">{{ t('requests.col.remedy') }}</th>
+            <th class="w-16 text-right">{{ t('requests.col.upstream') }}</th>
+            <th class="w-20 text-right">{{ t('requests.col.duration') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -171,14 +171,14 @@ const ACTION_LABEL: Record<string, string> = {
             </td>
             <td class="font-mono">
               {{ r.path }}
-              <span v-if="r.injected" class="badge badge-ghost badge-xs ml-1.5">注入</span>
+              <span v-if="r.injected" class="badge badge-ghost badge-xs ml-1.5">{{ t('requests.injected') }}</span>
             </td>
             <td class="font-mono text-base-content/70">
               {{ fmtBytes(r.inBytes) }} → {{ fmtBytes(r.outBytes) }}
             </td>
             <td><VerdictBadge :verdict="r.class" /></td>
             <td class="text-[12px] text-base-content/70">
-              {{ ACTION_LABEL[r.action] || r.action }}
+              {{ actionLabel(r.action) }}
             </td>
             <td class="text-right font-mono text-base-content/60">{{ r.upstreamHits }}</td>
             <td class="text-right font-mono text-base-content/60">{{ r.durationMs }} ms</td>
@@ -188,7 +188,7 @@ const ACTION_LABEL: Record<string, string> = {
     </div>
 
     <p v-else class="text-[13px] text-base-content/60">
-      没有匹配的请求记录。调整过滤条件，或先在 codex 里发一条消息。
+      {{ t('requests.empty') }}
     </p>
   </SectionCard>
 </template>

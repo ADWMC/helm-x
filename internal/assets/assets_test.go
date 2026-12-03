@@ -1,6 +1,7 @@
 package assets_test
 
 import (
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"strings"
 	"testing"
 
@@ -141,5 +142,20 @@ func TestAssetDecodeFidelity(t *testing.T) {
 	qa := assets.QA()
 	if qa.Version == 0 || len(qa.Items) == 0 {
 		t.Errorf("QA() parsed incorrectly: version=%d items=%d", qa.Version, len(qa.Items))
+	}
+}
+
+// TestQALocalized 锁住双语 QA：中文与英文各自可解析且条目数一致。
+func TestQALocalized(t *testing.T) {
+	zh := assets.QAFor(i18n.ZH)
+	en := assets.QAFor(i18n.EN)
+	if len(zh.Items) == 0 || len(en.Items) == 0 {
+		t.Fatalf("QA 条数为空: zh=%d en=%d", len(zh.Items), len(en.Items))
+	}
+	if len(zh.Items) != len(en.Items) {
+		t.Errorf("中英 QA 条目数不一致: zh=%d en=%d", len(zh.Items), len(en.Items))
+	}
+	if zh.Items[0].Question == en.Items[0].Question {
+		t.Error("英文 QA 未生效（与中文首条相同）")
 	}
 }

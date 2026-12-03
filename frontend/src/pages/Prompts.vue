@@ -3,8 +3,13 @@
 //
 // 主操作：应用模式。切换后**下次请求即生效** —— 代理每请求读配置（INV-5），
 // 不需要重启（旧版注释里也强调了这一点）。
+//
+// 模式名称/描述/适配模型由 Go 侧按当前语言下发（见 svc.PromptService.Modes）。
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo, type AppSettings, type PromptModeView } from '@/api/backend'
+
+const { t } = useI18n()
 
 const modes = ref<PromptModeView[]>([])
 const selected = ref('')
@@ -15,13 +20,9 @@ const message = ref('')
 // ── 部署语义：同一段文本放哪、覆盖什么（2026-11-22 随主臂迁入）──
 const deploy = ref('insert')
 const DEPLOYS = [
-  { value: 'insert', label: '插入 system 消息', hint: '往 input 数组插一条 system（历史行为，实测生效）' },
-  { value: 'append', label: '追加到 instructions', hint: '保留官方 base，指令贴在其后（零额外暴露位）' },
-  {
-    value: 'replace-base',
-    label: '整段替换 instructions',
-    hint: '覆盖官方 base_instructions（21.3KB）。主臂模式必须用这一档，否则实测结论不成立',
-  },
+  { value: 'insert', labelKey: 'prompts.deploy.insert.label', hintKey: 'prompts.deploy.insert.hint' },
+  { value: 'append', labelKey: 'prompts.deploy.append.label', hintKey: 'prompts.deploy.append.hint' },
+  { value: 'replace-base', labelKey: 'prompts.deploy.replaceBase.label', hintKey: 'prompts.deploy.replaceBase.hint' },
 ] as const
 const deployBusy = ref(false)
 
@@ -53,7 +54,7 @@ async function saveDeploy(next: string) {
   try {
     await api.promptSetDeploy(next)
     deploy.value = next
-    message.value = '部署语义已切换，下次请求即生效'
+    message.value = t('prompts.deploySwitched')
   } catch (e) {
     errMsg.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -79,7 +80,7 @@ async function saveEvery() {
     const n = Math.max(1, Math.floor(Number(every.value)) || 1)
     await api.saveSettings({ ...settings.value, inject_every: n })
     every.value = n
-    message.value = '已保存，下次请求即生效'
+    message.value = t('prompts.applied')
     await loadSettings()
   } catch (e) {
     errMsg.value = e instanceof Error ? e.message : String(e)
@@ -101,7 +102,7 @@ async function apply() {
       deploy.value = 'replace-base'
     }
     await api.promptSet(selected.value)
-    message.value = '已切换，下次请求即生效'
+    message.value = t('prompts.applied')
     await load()
   } catch (e) {
     errMsg.value = e instanceof Error ? e.message : String(e)
@@ -118,7 +119,7 @@ onMounted(() => {
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
   <div v-if="message" class="alert alert-success mb-4 py-2 text-[12px]">
     <span>{{ message }}</span>
@@ -127,7 +128,7 @@ onMounted(() => {
     <span>{{ errMsg }}</span>
   </div>
 
-  <SectionCard title="提示词模式" :meta="active ? `当前：${active.name}` : ''">
+  <SectionCard :title="t('prompts.title')" :meta="active ? t('prompts.metaCurrent', { name: active.name }) : ''">
     <template #action>
       <button
         class="btn btn-sm btn-primary active:scale-[.97]"
@@ -135,7 +136,7 @@ onMounted(() => {
         @click="apply"
       >
         <span v-if="busy" class="loading loading-spinner loading-xs" />
-        应用模式
+        {{ t('prompts.apply') }}
       </button>
     </template>
 
@@ -154,9 +155,9 @@ onMounted(() => {
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <span class="text-[13px] font-medium">{{ m.name }}</span>
-            <span v-if="m.active" class="badge badge-xs badge-primary">使用中</span>
-            <span v-if="m.default" class="badge badge-xs badge-ghost">默认</span>
-            <span v-if="m.deploy === 'replace-base'" class="badge badge-xs badge-warning">整段替换</span>
+            <span v-if="m.active" class="badge badge-xs badge-primary">{{ t('prompts.badgeInUse') }}</span>
+            <span v-if="m.default" class="badge badge-xs badge-ghost">{{ t('prompts.badgeDefault') }}</span>
+            <span v-if="m.deploy === 'replace-base'" class="badge badge-xs badge-warning">{{ t('prompts.badgeReplaceBase') }}</span>
           </div>
           <div class="mt-0.5 text-[12px] text-base-content/60">{{ m.description }}</div>
           <div class="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-base-content/60">
@@ -170,7 +171,7 @@ onMounted(() => {
     <SkeletonRows v-else :rows="5" :cols="2" />
   </SectionCard>
 
-  <SectionCard title="部署语义" :meta="DEPLOYS.find((d) => d.value === deploy)?.label">
+  <SectionCard :title="t('prompts.deployTitle')" :meta="t(DEPLOYS.find((d) => d.value === deploy)?.labelKey || 'prompts.deployTitle')">
     <div class="space-y-2">
       <label
         v-for="d in DEPLOYS"
@@ -192,22 +193,22 @@ onMounted(() => {
         />
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <span class="text-[13px] font-medium">{{ d.label }}</span>
+            <span class="text-[13px] font-medium">{{ t(d.labelKey) }}</span>
             <span class="badge badge-xs badge-outline font-mono">{{ d.value }}</span>
-            <span v-if="d.value === deploy" class="badge badge-xs badge-primary">使用中</span>
+            <span v-if="d.value === deploy" class="badge badge-xs badge-primary">{{ t('prompts.badgeInUse') }}</span>
           </div>
         </div>
       </label>
     </div>
     <p v-if="deploy === 'replace-base'" class="mt-3 text-[12px] text-warning">
-      覆盖官方 base_instructions（21.3KB）。主臂依赖这一档。
+      {{ t('prompts.replaceBaseWarning') }}
     </p>
   </SectionCard>
 
-  <SectionCard title="注入频率" meta="按会话采样">
+  <SectionCard :title="t('prompts.everyTitle')" :meta="t('prompts.everyMeta')">
     <div class="flex flex-wrap items-center gap-3">
       <label class="flex items-center gap-2 text-[13px]">
-        每
+        {{ t('prompts.everyBefore') }}
         <input
           v-model.number="every"
           type="number"
@@ -215,22 +216,20 @@ onMounted(() => {
           step="1"
           class="input input-sm w-20 text-center"
         />
-        个会话注入 1 个
+        {{ t('prompts.everyAfter') }}
       </label>
       <button class="btn btn-sm btn-outline active:scale-[.97]" :disabled="everyBusy" @click="saveEvery">
         <span v-if="everyBusy" class="loading loading-spinner loading-xs" />
-        保存
+        {{ t('common.save') }}
       </button>
     </div>
-    <p class="mt-2 text-[12px] text-base-content/70">1 = 每个会话都注入；命中后全程跟随。</p>
+    <p class="mt-2 text-[12px] text-base-content/70">{{ t('prompts.everyHint') }}</p>
   </SectionCard>
 
-  <SectionCard v-if="current" title="预览" :meta="`${current.name} · ${current.bytes} 字节`">
+  <SectionCard v-if="current" :title="t('prompts.preview')" :meta="t('prompts.previewMeta', { name: current.name, bytes: current.bytes })">
     <pre
       class="max-h-[320px] overflow-y-auto rounded-field border border-base-300 bg-base-200/40 p-3.5 font-mono text-[11.5px] leading-[1.6] whitespace-pre-wrap"
       >{{ current.preview }}</pre
     >
   </SectionCard>
 </template>
-
-

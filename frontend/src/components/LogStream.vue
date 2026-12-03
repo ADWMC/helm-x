@@ -3,12 +3,15 @@
 // 关键行为：用户上滚自动暂停跟随，且暂停期间新行进缓冲不丢
 // —— 这正是原版轮询模式做不到、也是引入事件推送的理由之一（DESIGN.md §3.3）。
 import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 export interface LogLine {
   ts: string
   level?: 'info' | 'warn' | 'error'
   text: string
 }
+
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -68,7 +71,7 @@ defineExpose({ resume })
       v-if="truncated"
       class="mb-1.5 font-mono text-[11px] text-base-content/70"
     >
-      仅显示最近 {{ max }} 条
+      {{ t('logStream.showingRecent', { n: max }) }}
     </div>
 
     <pre
@@ -82,7 +85,7 @@ defineExpose({ resume })
           'text-base-content/70': l.level !== 'error' && l.level !== 'warn',
         }"
       >{{ l.ts }}</span> {{ l.text }}
-</template><span v-if="!shown.length" class="text-base-content/70">（暂无日志）</span></pre>
+</template><span v-if="!shown.length" class="text-base-content/70">{{ t('logStream.empty') }}</span></pre>
 
     <button
       v-if="!following"
@@ -90,7 +93,7 @@ defineExpose({ resume })
       class="btn btn-xs btn-primary absolute right-3 bottom-3"
       @click="resume"
     >
-      已暂停 · {{ pending }} 条新记录
+      {{ t('logStream.paused', { n: pending }) }}
     </button>
   </div>
 </template>

@@ -41,6 +41,7 @@ var targetFiles = []string{
 	"data/prompt-a-composed.md",
 	"data/tamper_rules.txt",
 	"data/qa.json",
+	"data/qa.en.json",
 }
 
 func main() {

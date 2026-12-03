@@ -2,6 +2,7 @@ package svc
 
 import (
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"sync"
 
 	"github.com/ADWMC/helm-x/internal/assets"
@@ -50,7 +51,7 @@ func (v *VerifyService) Run(e2e bool) error {
 	v.mu.Lock()
 	if v.running {
 		v.mu.Unlock()
-		return fmt.Errorf("自检正在运行")
+		return fmt.Errorf("%s", i18n.T("svc.verify.running"))
 	}
 	v.running = true
 	v.items = nil
@@ -78,7 +79,7 @@ func (v *VerifyService) Run(e2e bool) error {
 		v.last = &rep
 		v.mu.Unlock()
 
-		v.s.rt.Logger.Info("自检完成：%d 项失败", rep.Failed)
+		v.s.rt.Logger.Info(i18n.T("svc.verify.done"), rep.Failed)
 		v.s.emit(EventVerify, map[string]any{"done": true, "report": rep})
 	}()
 	return nil
@@ -103,7 +104,7 @@ func (v *VerifyService) Report() (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.last == nil {
-		return "", fmt.Errorf("尚未执行过自检")
+		return "", fmt.Errorf("%s", i18n.T("svc.verify.no_report"))
 	}
 	return v.last.Text(), nil
 }
@@ -194,7 +195,7 @@ func (q *QAService) List() (QAView, error) {
 	return QAView{
 		Version:   d.Version,
 		UpdatedAt: d.UpdatedAt,
-		Source:    "内置",
+		Source:    i18n.T("svc.qa.source"),
 		Items:     d.Items,
 	}, nil
 }

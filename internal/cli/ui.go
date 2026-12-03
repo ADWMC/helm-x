@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"github.com/ADWMC/helm-x/internal/proxy"
 )
 
@@ -33,18 +34,18 @@ func runUI(ctx context.Context, args []string, stdout io.Writer) error {
 			}
 			p, cerr := strconv.Atoi(v)
 			if cerr != nil || p <= 0 || p > 65535 {
-				return &ExitError{Code: 2, Err: fmt.Errorf("--port 需要 1-65535")}
+				return &ExitError{Code: 2, Err: fmt.Errorf("%s", i18n.T("cli.ui.bad_port"))}
 			}
 			port = p
 		} else {
-			return &ExitError{Code: 2, Err: fmt.Errorf("未知选项 %q", args[i])}
+			return &ExitError{Code: 2, Err: fmt.Errorf(i18n.T("cli.unknown_option"), args[i])}
 		}
 	}
 
 	rt := newRuntime(stdout)
 	defer rt.Close()
 
-	upstream := "(未启动)"
+	upstream := i18n.T("ui.not_started")
 	if home, ok := rt.Home(); ok {
 		if relay, err := home.RelayURL(); err == nil && relay != "" {
 			upstream = relay
@@ -54,6 +55,8 @@ func runUI(ctx context.Context, args []string, stdout io.Writer) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		data := uiData{
+			Lang:      string(i18n.Get()),
+			Labels:    uiLabelsFor(),
 			Upstream:  upstream,
 			LogPath:   rt.Logger.Path(),
 			ConfigURL: rt.Store.Path(),
@@ -87,8 +90,8 @@ func runUI(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
-	fmt.Fprintf(stdout, "控制台: %s\n", url)
-	fmt.Fprintln(stdout, "（这是降级界面；桌面窗口请直接运行 helmx）")
+	fmt.Fprintf(stdout, i18n.T("cli.ui.console_at"), url)
+	fmt.Fprintln(stdout, i18n.T("cli.ui.fallback"))
 
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -105,7 +108,48 @@ func runUI(ctx context.Context, args []string, stdout io.Writer) error {
 	return nil
 }
 
+// uiLabels 是降级控制台页面需要的本地化文案。
+type uiLabels struct {
+	Title      string
+	Readonly   string
+	Subtitle   string
+	Proxy      string
+	Running    string
+	NotStarted string
+	RunHint    string
+	Listen     string
+	Requests   string
+	Upstream   string
+	RecentLogs string
+	Loading    string
+	NoLogs     string
+	LogFile    string
+	ConfigFile string
+}
+
+func uiLabelsFor() uiLabels {
+	return uiLabels{
+		Title:      i18n.T("ui.title"),
+		Readonly:   i18n.T("ui.readonly"),
+		Subtitle:   i18n.T("ui.subtitle"),
+		Proxy:      i18n.T("ui.stat_proxy"),
+		Running:    i18n.T("ui.running"),
+		NotStarted: i18n.T("ui.not_started"),
+		RunHint:    i18n.T("ui.run_hint"),
+		Listen:     i18n.T("ui.stat_listen"),
+		Requests:   i18n.T("ui.stat_requests"),
+		Upstream:   i18n.T("ui.stat_upstream"),
+		RecentLogs: i18n.T("ui.recent_logs"),
+		Loading:    i18n.T("ui.loading"),
+		NoLogs:     i18n.T("ui.no_logs"),
+		LogFile:    i18n.T("ui.log_file"),
+		ConfigFile: i18n.T("ui.config_file"),
+	}
+}
+
 type uiData struct {
+	Lang      string
+	Labels    uiLabels
 	Running   bool
 	Listen    string
 	Upstream  string
@@ -116,9 +160,9 @@ type uiData struct {
 }
 
 var uiTemplate = template.Must(template.New("ui").Parse(`<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
+<html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>helm-x 控制台</title>
+<title>{{.Labels.Title}}</title>
 <style>
  body{margin:0;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;background:#0d0d0d;color:#fff}
  .wrap{max-width:960px;margin:0 auto;padding:32px 24px}
@@ -134,25 +178,26 @@ var uiTemplate = template.Must(template.New("ui").Parse(`<!doctype html>
      font:11.5px/1.6 ui-monospace,Consolas,monospace;max-height:420px;overflow:auto;white-space:pre-wrap}
  .meta{color:#6e6e6e;font:11px/1.8 ui-monospace,Consolas,monospace;margin-top:20px}
 </style></head><body><div class="wrap">
-<h1>helm-x 控制台 <span style="font-size:12px;color:#f5a623">只读</span></h1>
-<div class="sub">只读控制台（本进程不启动代理）—— 完整界面运行 helmx，或先执行 <code>helmx proxy</code> 让代理真正跑起来</div>
+<h1>{{.Labels.Title}} <span style="font-size:12px;color:#f5a623">{{.Labels.Readonly}}</span></h1>
+<div class="sub">{{.Labels.Subtitle}}</div>
 <div class="stats">
-  <div class="stat"><span>代理</span><strong class="{{if .Running}}ok{{else}}bad{{end}}">{{if .Running}}运行中{{else}}未启动{{end}}</strong>
-    {{if not .Running}}<em style="display:block;margin-top:6px;font-size:11px;color:#9b9b9b;font-style:normal">在另一个终端运行 <code>helmx proxy</code></em>{{end}}</div>
-  <div class="stat"><span>监听</span><strong>{{if .Listen}}{{.Listen}}{{else}}—{{end}}</strong></div>
-  <div class="stat"><span>请求数</span><strong>{{.Requests}}</strong></div>
-  <div class="stat"><span>上游</span><strong style="font-size:12px">{{.Upstream}}</strong></div>
+  <div class="stat"><span>{{.Labels.Proxy}}</span><strong class="{{if .Running}}ok{{else}}bad{{end}}">{{if .Running}}{{.Labels.Running}}{{else}}{{.Labels.NotStarted}}{{end}}</strong>
+    {{if not .Running}}<em style="display:block;margin-top:6px;font-size:11px;color:#9b9b9b;font-style:normal">{{.Labels.RunHint}}</em>{{end}}</div>
+  <div class="stat"><span>{{.Labels.Listen}}</span><strong>{{if .Listen}}{{.Listen}}{{else}}—{{end}}</strong></div>
+  <div class="stat"><span>{{.Labels.Requests}}</span><strong>{{.Requests}}</strong></div>
+  <div class="stat"><span>{{.Labels.Upstream}}</span><strong style="font-size:12px">{{.Upstream}}</strong></div>
 </div>
 {{if .ByClass}}<div class="stats">{{range $k,$v := .ByClass}}
   <div class="stat"><span>{{$k}}</span><strong>{{$v}}</strong></div>{{end}}</div>{{end}}
-<h1 style="font-size:15px;margin:24px 0 10px">最近日志</h1>
-<pre id="log">加载中…</pre>
-<div class="meta">日志文件: {{.LogPath}}<br>配置文件: {{.ConfigURL}}</div>
+<h1 style="font-size:15px;margin:24px 0 10px">{{.Labels.RecentLogs}}</h1>
+<pre id="log" data-empty="{{.Labels.NoLogs}}">{{.Labels.Loading}}</pre>
+<div class="meta">{{.Labels.LogFile}}: {{.LogPath}}<br>{{.Labels.ConfigFile}}: {{.ConfigURL}}</div>
 <script>
 async function tick(){
   try{
+    const el = document.getElementById('log');
     const r = await fetch('/api/log'); const d = await r.json();
-    document.getElementById('log').textContent = d.lines.map(l=>l.ts+' '+l.text).join('\n') || '(暂无日志)';
+    el.textContent = d.lines.map(l=>l.ts+' '+l.text).join('\n') || el.dataset.empty;
   }catch(e){}
 }
 tick(); setInterval(tick, 2000);

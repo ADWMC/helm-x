@@ -91,6 +91,18 @@ go build -o helmx.exe .
 若前端未构建，嵌入目录缺 `index.html`，此时窗口显示兜底提示页，
 **命令行功能不受影响**。
 
+### Linux 构建
+
+```bash
+# 依赖：GTK4 + WebKitGTK 6.0 开发包、gcc、pkg-config、Node/npm、Go
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev build-essential pkg-config
+bash scripts/build.sh        # → bin/helmx（cgo）
+```
+
+Linux 走 `build/linux/Taskfile.yml`（`wails3 task build`）；打包目标为 AppImage / deb / rpm。
+CLI 与 GUI 共用同一份代码，平台差异集中在 `internal/codexcmd`（codex 调用）
+与 `internal/svc/openpath.go`（打开目录）。
+
 ### 用 wails3 构建与打包
 
 ```powershell

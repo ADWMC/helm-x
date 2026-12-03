@@ -7,7 +7,10 @@
 //
 // 云更新（GitHub → 缓存 → 内置）尚未实现，来源会如实标明，不假装已联网。
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo, type QAView } from '@/api/backend'
+
+const { t } = useI18n()
 
 const data = ref<QAView | null>(null)
 const search = ref('')
@@ -41,15 +44,15 @@ onMounted(async () => {
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
   <div v-if="errMsg" class="alert alert-error mb-4 py-2 text-[12px]">
     <span>{{ errMsg }}</span>
   </div>
 
-  <SectionCard title="常见问题" :meta="data ? `来源：${data.source} · ${data.items.length} 条` : ''">
+  <SectionCard :title="t('qa.title')" :meta="data ? t('qa.meta', { source: data.source, n: data.items.length }) : ''">
     <template #action>
-      <input v-model="search" class="input input-xs w-40" placeholder="搜索" type="search" />
+      <input v-model="search" class="input input-xs w-40" :placeholder="t('qa.searchPlaceholder')" type="search" />
     </template>
 
     <div v-if="filtered.length" class="space-y-2">
@@ -76,13 +79,12 @@ onMounted(async () => {
     </div>
 
     <p v-else-if="data" class="text-[13px] text-base-content/60">
-      没有匹配「{{ search }}」的条目。
+      {{ t('qa.empty', { query: search }) }}
     </p>
     <SkeletonRows v-else :rows="5" :cols="1" />
 
     <p v-if="data" class="mt-3 text-[12px] text-base-content/70">
-      版本 {{ data.version }} · 更新于 {{ data.updatedAt || '未知' }}。
-      云端更新尚未实现，当前使用内置内容。
+      {{ t('qa.footer', { version: data.version, updated: data.updatedAt || t('qa.unknown') }) }}
     </p>
   </SectionCard>
 </template>

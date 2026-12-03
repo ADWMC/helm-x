@@ -64,3 +64,6 @@ tests/run-ablation.ps1
 
 # 取证工具的工作目录（每次分析自动创建）
 helmd-cases/
+
+# 生成的 Linux .desktop（由 wails3 generate .desktop 产出）
+build/linux/*.desktop

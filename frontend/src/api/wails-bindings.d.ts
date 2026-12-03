@@ -20,6 +20,7 @@ declare module '*/bindings/github.com/ADWMC/helm-x/internal/svc' {
     VerifyService: ServiceModule
     LogService: ServiceModule
     QAService: ServiceModule
+    I18nService: ServiceModule
   }
   export = mod
 }

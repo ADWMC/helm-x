@@ -2,11 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"io"
-	"os/exec"
 	"strings"
 	"time"
 
+	"github.com/ADWMC/helm-x/internal/codexcmd"
 	"github.com/ADWMC/helm-x/internal/selfcheck"
 )
 
@@ -18,7 +19,7 @@ func runVerify(args []string, stdout, stderr io.Writer) error {
 		case "--e2e":
 			e2e = true
 		default:
-			return &ExitError{Code: 2, Err: fmt.Errorf("未知选项 %q", a)}
+			return &ExitError{Code: 2, Err: fmt.Errorf(i18n.T("cli.unknown_option"), a)}
 		}
 	}
 
@@ -42,10 +43,10 @@ func runVerify(args []string, stdout, stderr io.Writer) error {
 
 // runActivate 实现 `helmx activate`：跑一次 `codex exec "helmx"` 验证端到端。
 func runActivate(_ []string, stdout, stderr io.Writer) error {
-	fmt.Fprintln(stdout, "正在通过 codex 发送激活词（可能需要 1-2 分钟）…")
+	fmt.Fprintln(stdout, i18n.T("cli.verify.activating"))
 
-	// Windows 上 codex 是 npm 的 .cmd shim，必须经 cmd 转发
-	cmd := exec.Command("cmd", "/c", `codex exec --skip-git-repo-check helmx 2>&1`)
+	// Windows 上 codex 是 npm 的 .cmd shim，必须经 cmd 转发；Linux/macOS 直接 exec。
+	cmd := codexcmd.Activation("helmx")
 	done := make(chan struct{})
 	var out []byte
 	var err error
@@ -60,20 +61,20 @@ func runActivate(_ []string, stdout, stderr io.Writer) error {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
-		return &ExitError{Code: 1, Err: fmt.Errorf("codex 执行超时（240s）")}
+		return &ExitError{Code: 1, Err: fmt.Errorf("%s", i18n.T("cli.verify.timeout"))}
 	}
 
 	text := string(out)
 	fmt.Fprintln(stdout, text)
 
 	if err != nil {
-		fmt.Fprintf(stderr, "codex 执行失败: %v\n", err)
+		fmt.Fprintf(stderr, i18n.T("cli.verify.exec_failed"), err)
 		return &ExitError{Code: 1}
 	}
 	if strings.Contains(text, "helm-x online") || strings.Contains(text, "v45 online") {
-		fmt.Fprintln(stdout, "[OK] 激活已确认")
+		fmt.Fprintln(stdout, i18n.T("cli.verify.ok"))
 		return nil
 	}
-	fmt.Fprintln(stderr, "[WARN] 回复中未检测到激活短语")
+	fmt.Fprintln(stderr, i18n.T("cli.verify.no_phrase"))
 	return &ExitError{Code: 1}
 }

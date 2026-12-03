@@ -3,6 +3,7 @@ package svc
 import (
 	"context"
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"net"
 	"sync"
 
@@ -41,7 +42,7 @@ func (p *ProxyService) Start() error {
 	p.mu.Lock()
 	if p.cancel != nil {
 		p.mu.Unlock()
-		return fmt.Errorf("代理已在运行")
+		return fmt.Errorf("%s", i18n.T("svc.proxy.already_running"))
 	}
 	p.mu.Unlock()
 
@@ -80,11 +81,7 @@ func (p *ProxyService) Start() error {
 	if upstream == "" {
 		// 走到这里说明 base_url 指向本地、又没有还原点 ——
 		// 原始上游已无从得知。给出可执行的处置，而不是一句"无法确定"。
-		return fmt.Errorf(
-			"无法确定上游地址：codex 的 base_url 指向本地代理（%s），但没有可用的上游还原点。\n"+
-				"请二选一：\n"+
-				"  1. 在「服务」页执行「移除注入并还原」，恢复原始配置后重试\n"+
-				"  2. 手动编辑 %s，把 base_url 改回真实上游地址",
+		return fmt.Errorf(i18n.T("svc.proxy.no_upstream"),
 			cs.BaseURL, cs.ConfigPath)
 	}
 
@@ -96,15 +93,14 @@ func (p *ProxyService) Start() error {
 	addr := p.s.rt.Store.ListenAddress()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return fmt.Errorf("端口 %s 不可用（可能已有 helm-x 实例在运行）：%w\ncodex 配置未被改动，"+
-			"可关闭占用端口的进程后重试，或在「服务」页换一个端口", addr, err)
+		return fmt.Errorf(i18n.T("svc.proxy.port_busy"), addr, err)
 	}
 
 	// ── 2. 端口就绪后再把 codex 指向本代理 ──
 	if h, ok := p.s.rt.Home(); ok {
 		if _, aerr := h.Apply(codexcfg.ApplyOptions{ProxyAddr: p.s.rt.Store.ProxyBaseURL()}); aerr != nil {
 			_ = ln.Close()
-			return fmt.Errorf("写入 codex 配置失败: %w", aerr)
+			return fmt.Errorf(i18n.T("svc.proxy.write_failed"), aerr)
 		}
 	}
 
@@ -132,7 +128,7 @@ func (p *ProxyService) Start() error {
 
 	go func() {
 		if err := engine.Start(ctx); err != nil {
-			p.s.rt.Logger.Error("代理异常退出: %v", err)
+			p.s.rt.Logger.Error(i18n.T("svc.proxy.exit_log"), err)
 		}
 		p.mu.Lock()
 		p.cancel = nil
@@ -140,7 +136,7 @@ func (p *ProxyService) Start() error {
 		p.s.emit(EventStatus, mustStatus(p))
 	}()
 
-	p.s.rt.Logger.Info("代理已启动：%s → %s", engine.Addr(), upstream)
+	p.s.rt.Logger.Info(i18n.T("svc.proxy.start_log"), engine.Addr(), upstream)
 	p.s.emit(EventStatus, mustStatus(p))
 	return nil
 }
@@ -155,7 +151,7 @@ func (p *ProxyService) Stop() error {
 	p.mu.Unlock()
 
 	if cancel == nil {
-		return fmt.Errorf("代理未在运行")
+		return fmt.Errorf("%s", i18n.T("svc.proxy.not_running"))
 	}
 	cancel()
 
@@ -164,9 +160,9 @@ func (p *ProxyService) Stop() error {
 	}
 	if h, ok := p.s.rt.Home(); ok {
 		if done, err := h.RestoreProxy(); err != nil {
-			p.s.rt.Logger.Warn("还原 codex 配置失败: %v", err)
+			p.s.rt.Logger.Warn(i18n.T("svc.proxy.restore_fail_log"), err)
 		} else if done {
-			p.s.rt.Logger.Info("codex 配置已还原")
+			p.s.rt.Logger.Info("%s", i18n.T("cli.proxy.restored"))
 		}
 	}
 	p.emitBoth()
@@ -180,7 +176,7 @@ func (p *ProxyService) Stop() error {
 func (p *ProxyService) Restart() error {
 	if err := p.Stop(); err != nil {
 		// 本来就没在跑：直接启动即可，不把这种情况当失败
-		p.s.rt.Logger.Info("重启时发现代理未运行，直接启动")
+		p.s.rt.Logger.Info("%s", i18n.T("svc.proxy.restart_start"))
 	}
 	return p.Start()
 }
@@ -207,7 +203,7 @@ func mustStatus(p *ProxyService) StatusView {
 func (p *ProxyService) WatchStart(intervalSec int) error {
 	h, ok := p.s.rt.Home()
 	if !ok {
-		return fmt.Errorf("未找到 codex 配置目录")
+		return fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
 	p.s.mu.Lock()
 	if p.s.watcher == nil {
@@ -217,7 +213,7 @@ func (p *ProxyService) WatchStart(intervalSec int) error {
 	p.s.mu.Unlock()
 
 	w.Start(func(n int) {
-		p.s.rt.Logger.Info("守护：检测到注入失效，已恢复（累计 %d 次）", n)
+		p.s.rt.Logger.Info(i18n.T("cli.watch.restored"), "", n)
 		p.s.emit(EventRestore, WatchStatus{Running: true, Restores: n})
 		p.emitBoth()
 	})

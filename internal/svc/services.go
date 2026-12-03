@@ -37,6 +37,7 @@ type Services struct {
 	Verify  *VerifyService
 	Logs    *LogService
 	QA      *QAService
+	I18n    *I18nService
 
 	rt      *runtime.Runtime
 	emitter Emitter
@@ -61,6 +62,7 @@ func NewServices(rt *runtime.Runtime, emitter Emitter) *Services {
 	s.Verify = &VerifyService{s: s}
 	s.Logs = &LogService{s: s}
 	s.QA = &QAService{s: s}
+	s.I18n = &I18nService{s: s}
 
 	rt.SetSink(&runtime.LoggerSink{
 		Logger:    rt.Logger,

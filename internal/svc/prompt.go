@@ -2,6 +2,7 @@ package svc
 
 import (
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 
 	"github.com/ADWMC/helm-x/internal/assets"
 	"github.com/ADWMC/helm-x/internal/config"
@@ -35,9 +36,9 @@ func (p *PromptService) Modes() ([]PromptModeView, error) {
 		body := assets.Prompt(m.ID)
 		out = append(out, PromptModeView{
 			ID:          m.ID,
-			Name:        m.Name,
-			Description: m.Description,
-			Models:      m.Models,
+			Name:        promptText(m.ID, "name", m.Name),
+			Description: promptText(m.ID, "desc", m.Description),
+			Models:      promptText(m.ID, "models", m.Models),
 			Bytes:       m.Bytes,
 			Default:     m.Default,
 			Active:      m.ID == cur,
@@ -62,18 +63,18 @@ func (p *PromptService) Set(mode string) error {
 	// 历史 ID 先归一化再落盘：配置里存的永远是现行 ID
 	mode = assets.CanonicalPromptMode(mode)
 	if !assets.IsValidPromptMode(mode) {
-		return fmt.Errorf("未知的提示词模式: %q", mode)
+		return fmt.Errorf(i18n.T("svc.prompt.unknown_mode"), mode)
 	}
 	if need := modeDeploy(mode); need == "replace-base" {
 		cur := p.s.rt.Store.Get().Deploy
 		if cur != "replace-base" {
-			return fmt.Errorf("模式 %q 要求整段替换（replace-base），当前部署语义是 %q；先把「部署语义」切到 replace-base 再应用", mode, orInsert(cur))
+			return fmt.Errorf(i18n.T("svc.prompt.need_replace"), mode, orInsert(cur))
 		}
 	}
 	if err := p.s.rt.Store.Update(func(s *config.Settings) { s.PromptMode = mode }); err != nil {
 		return err
 	}
-	p.s.rt.Logger.Info("提示词模式已切换为 %s", mode)
+	p.s.rt.Logger.Info(i18n.T("svc.prompt.mode_set"), mode)
 	p.s.emit(EventConfigChg, nil)
 	return nil
 }
@@ -88,12 +89,12 @@ func (p *PromptService) SetDeploy(mode string) error {
 	switch mode {
 	case "insert", "append", "replace-base":
 	default:
-		return fmt.Errorf("未知的部署语义: %q（可选 insert / append / replace-base）", mode)
+		return fmt.Errorf(i18n.T("svc.prompt.unknown_deploy"), mode)
 	}
 	if err := p.s.rt.Store.Update(func(s *config.Settings) { s.Deploy = mode }); err != nil {
 		return err
 	}
-	p.s.rt.Logger.Info("部署语义已切换为 %s", mode)
+	p.s.rt.Logger.Info(i18n.T("svc.prompt.deploy_set"), mode)
 	p.s.emit(EventConfigChg, nil)
 	return nil
 }
@@ -126,7 +127,7 @@ func (p *PromptService) SetCodebook(enabled bool, slots int) error {
 	}); err != nil {
 		return err
 	}
-	p.s.rt.Logger.Info("代号表：enabled=%v slots=%d", enabled, slots)
+	p.s.rt.Logger.Info(i18n.T("svc.prompt.codebook_log"), enabled, slots)
 	p.s.emit(EventConfigChg, nil)
 	return nil
 }
@@ -141,7 +142,7 @@ func (p *PromptService) SetEncode(enabled bool) error {
 	if err := p.s.rt.Store.Update(func(s *config.Settings) { s.EncodeEnabled = enabled }); err != nil {
 		return err
 	}
-	p.s.rt.Logger.Info("全文编码：enabled=%v", enabled)
+	p.s.rt.Logger.Info(i18n.T("svc.prompt.encode_log"), enabled)
 	p.s.emit(EventConfigChg, nil)
 	return nil
 }
@@ -166,7 +167,7 @@ func orInsert(s string) string {
 // Preview 返回指定模式的完整正文。
 func (p *PromptService) Preview(mode string) (string, error) {
 	if !assets.IsValidPromptMode(mode) {
-		return "", fmt.Errorf("未知的提示词模式: %q", mode)
+		return "", fmt.Errorf(i18n.T("svc.prompt.unknown_mode"), mode)
 	}
 	return assets.Prompt(mode), nil
 }
@@ -183,6 +184,15 @@ func (p *PromptService) Preview(mode string) (string, error) {
 //     而那件事应该由「请求」页的判定结果回答，不需要用户自己读正则。
 //  3. TAMPER 引擎本身仍在正常工作，只是不再对外暴露规则清单。
 //     内部仍可通过 tamper.Engine.Rules() 读取（自检会用到规则条数）。
+
+// promptText 返回某模式字段的本地化文案；该语言没有对应翻译时回落到内置中文。
+func promptText(id, field, fallback string) string {
+	key := "promptmode." + id + "." + field
+	if i18n.Has(i18n.Get(), key) || i18n.Has(i18n.ZH, key) {
+		return i18n.T(key)
+	}
+	return fallback
+}
 
 func head(s string, n int) string {
 	r := []rune(s)

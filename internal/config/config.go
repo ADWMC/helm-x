@@ -1,4 +1,5 @@
-// Package config 管理 %APPDATA%\helmx.config.json。
+// Package config 管理应用设置文件（Windows: %APPDATA%\helmx.config.json；
+// Linux/macOS: $XDG_CONFIG_HOME/helmx.config.json 或系统配置目录）。
 //
 // 职责：读写用户设置、提供运行时热重载的配置快照。
 // 不做业务判断 —— 提示词注入、改写、重试策略由 proxy 决定。
@@ -86,13 +87,23 @@ func Default() Settings {
 	}
 }
 
-// Path 返回配置文件路径（%APPDATA%\helmx.config.json）。
+// Path 返回配置文件路径。
+//
+//   - Windows: %APPDATA%\helmx.config.json（保持既有行为）
+//   - Linux:   $XDG_CONFIG_HOME/helmx.config.json，通常 ~/.config/helmx.config.json
+//   - macOS:   ~/Library/Application Support/helmx.config.json
+//
+// 观测数据目录由 runtime 取本文件所在目录再拼 helmx/{capture,records}，
+// 因此在 Linux 上落到 ~/.config/helmx/，与 XDG 约定一致。
 func Path() string {
 	if v := os.Getenv("APPDATA"); v != "" {
 		return filepath.Join(v, "helmx.config.json")
 	}
+	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+		return filepath.Join(dir, "helmx.config.json")
+	}
 	home, err := os.UserHomeDir()
-	if err != nil {
+	if err != nil || home == "" {
 		return "helmx.config.json"
 	}
 	return filepath.Join(home, ".helmx.config.json")

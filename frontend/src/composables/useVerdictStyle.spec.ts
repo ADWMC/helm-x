@@ -1,5 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
 import { useVerdictStyle, type Verdict } from './useVerdictStyle'
+import { i18n } from '@/i18n'
+
+// 判定文案现在来自 i18n；把语言锁定为中文，断言与术语表一致。
+beforeAll(() => {
+  i18n.global.locale.value = 'zh-CN'
+})
 
 describe('useVerdictStyle', () => {
   const { styleOf, all } = useVerdictStyle()

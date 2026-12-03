@@ -21,6 +21,7 @@ package main
 import (
 	"embed"
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"io/fs"
 	"os"
 
@@ -42,8 +43,8 @@ var appIcon []byte
 func main() {
 	if len(os.Args) < 2 {
 		if err := runGUI(); err != nil {
-			fmt.Fprintf(os.Stderr, "helm-x: 界面启动失败: %v\n", err)
-			fmt.Fprintln(os.Stderr, "提示：可用 `helmx proxy` 以无窗口模式运行。")
+			fmt.Fprintf(os.Stderr, i18n.T("app.guiFailed")+"\n", err)
+			fmt.Fprintln(os.Stderr, i18n.T("app.guiHint"))
 			os.Exit(1)
 		}
 		return
@@ -68,9 +69,8 @@ func runGUI() error {
 	}
 
 	app, err := svc.New(svc.Options{
-		Assets:      assets,
-		Icon:        appIcon,
-		WindowTitle: "helm-x 控制台",
+		Assets: assets,
+		Icon:   appIcon,
 	})
 	if err != nil {
 		return err

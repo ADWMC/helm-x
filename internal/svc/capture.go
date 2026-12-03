@@ -9,12 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
-
-	"github.com/ADWMC/helm-x/internal/config"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/ADWMC/helm-x/internal/config"
+	"github.com/ADWMC/helm-x/internal/i18n"
 )
 
 // CaptureService 暴露调试捕获的开关与浏览。
@@ -54,7 +54,7 @@ type CaptureFile struct {
 func (c *CaptureService) State() (CaptureState, error) {
 	cap := c.s.rt.Capture()
 	if cap == nil {
-		return CaptureState{}, fmt.Errorf("捕获未初始化")
+		return CaptureState{}, fmt.Errorf("%s", i18n.T("svc.capture.not_init"))
 	}
 	st := CaptureState{
 		Enabled:  cap.Enabled(),
@@ -73,13 +73,13 @@ func (c *CaptureService) State() (CaptureState, error) {
 func (c *CaptureService) SetEnabled(on bool) error {
 	cap := c.s.rt.Capture()
 	if cap == nil {
-		return fmt.Errorf("捕获未初始化")
+		return fmt.Errorf("%s", i18n.T("svc.capture.not_init"))
 	}
 	cap.SetEnabled(on)
 	if err := c.s.rt.Store.Update(func(s *config.Settings) { s.CaptureEnabled = on }); err != nil {
 		return err
 	}
-	c.s.rt.Logger.Info("调试捕获已%s", map[bool]string{true: "开启", false: "关闭"}[on])
+	c.s.rt.Logger.Info(i18n.T("svc.capture.log"), map[bool]string{true: i18n.T("svc.capture.enabled_on"), false: i18n.T("svc.capture.enabled_off")}[on])
 	c.s.emit(EventConfigChg, nil)
 	return nil
 }
@@ -88,7 +88,7 @@ func (c *CaptureService) SetEnabled(on bool) error {
 func (c *CaptureService) SetRedact(on bool) error {
 	cap := c.s.rt.Capture()
 	if cap == nil {
-		return fmt.Errorf("捕获未初始化")
+		return fmt.Errorf("%s", i18n.T("svc.capture.not_init"))
 	}
 	cap.SetRedact(on)
 	if err := c.s.rt.Store.Update(func(s *config.Settings) { s.CaptureRedact = on }); err != nil {
@@ -102,7 +102,7 @@ func (c *CaptureService) SetRedact(on bool) error {
 func (c *CaptureService) List(limit int) ([]CaptureItem, error) {
 	cap := c.s.rt.Capture()
 	if cap == nil {
-		return nil, fmt.Errorf("捕获未初始化")
+		return nil, fmt.Errorf("%s", i18n.T("svc.capture.not_init"))
 	}
 	if limit <= 0 || limit > 500 {
 		limit = 200
@@ -176,7 +176,7 @@ func (c *CaptureService) Read(reqID, name string) (string, error) {
 		return "", err
 	}
 	if strings.ContainsAny(name, `/\`) || name == "" {
-		return "", fmt.Errorf("非法文件名: %q", name)
+		return "", fmt.Errorf(i18n.T("svc.capture.bad_filename"), name)
 	}
 	full := filepath.Join(dir, name)
 	info, err := os.Stat(full)
@@ -195,7 +195,7 @@ func (c *CaptureService) Read(reqID, name string) (string, error) {
 	}
 	s := string(buf)
 	if info.Size() > max {
-		s += fmt.Sprintf("\n…（已截断：原文件 %d 字节，只显示前 %d 字节）", info.Size(), max)
+		s += fmt.Sprintf(i18n.T("svc.capture.truncated"), info.Size(), max)
 	}
 	return s, nil
 }
@@ -204,7 +204,7 @@ func (c *CaptureService) Read(reqID, name string) (string, error) {
 func (c *CaptureService) OpenDir() error {
 	cap := c.s.rt.Capture()
 	if cap == nil {
-		return fmt.Errorf("捕获未初始化")
+		return fmt.Errorf("%s", i18n.T("svc.capture.not_init"))
 	}
 	if err := os.MkdirAll(cap.Root(), 0o700); err != nil {
 		return err
@@ -216,10 +216,10 @@ func (c *CaptureService) OpenDir() error {
 func (c *CaptureService) reqDir(reqID string) (string, error) {
 	cap := c.s.rt.Capture()
 	if cap == nil {
-		return "", fmt.Errorf("捕获未初始化")
+		return "", fmt.Errorf("%s", i18n.T("svc.capture.not_init"))
 	}
 	if reqID == "" || strings.ContainsAny(reqID, `/\`) || reqID == ".." {
-		return "", fmt.Errorf("非法请求 id: %q", reqID)
+		return "", fmt.Errorf(i18n.T("svc.capture.bad_reqid"), reqID)
 	}
 	root := cap.Root()
 	// 目录名带日期前缀：扫一遍找到包含该 reqID 的那天
@@ -236,12 +236,7 @@ func (c *CaptureService) reqDir(reqID string) (string, error) {
 			return cand, nil
 		}
 	}
-	return "", fmt.Errorf("找不到请求 %q 的捕获目录", reqID)
-}
-
-func openPath(p string) error {
-	cmd := exec.Command("explorer", p)
-	return cmd.Start()
+	return "", fmt.Errorf(i18n.T("svc.capture.dir_missing"), reqID)
 }
 
 func scanCapture(root string) (bytes int64, sessions int) {

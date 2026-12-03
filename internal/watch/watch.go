@@ -5,6 +5,7 @@
 package watch
 
 import (
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -103,7 +104,7 @@ func (w *Watcher) pass(onRestore func(int)) {
 
 	st := w.home.CheckInjection()
 	if !st.ConfigExists {
-		w.lastErr.Store("config.toml 不存在")
+		w.lastErr.Store(string(i18n.T("watch.config_missing")))
 		return
 	}
 	if st.Injected {
@@ -124,7 +125,7 @@ func (w *Watcher) pass(onRestore func(int)) {
 			onRestore(n)
 		}
 	} else {
-		w.lastErr.Store("恢复后仍未通过检查")
+		w.lastErr.Store(string(i18n.T("watch.still_broken")))
 	}
 }
 

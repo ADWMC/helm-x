@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/ADWMC/helm-x/internal/assets"
@@ -80,5 +81,20 @@ func TestPreserveExplicitPromptModes(t *testing.T) {
 	s := store.Get()
 	if s.PromptMode != "ctf" {
 		t.Errorf("store.Get().PromptMode = %q, want %q", s.PromptMode, "ctf")
+	}
+}
+
+// TestPathUsesXDGOnUnix 锁住 Linux 的配置路径：APPDATA 为空时走 XDG 配置目录，
+// 而不是把文件散落在 ~ 下（观测目录由 runtime 跟随该文件所在目录）。
+func TestPathUsesXDGOnUnix(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		t.Skip("XDG 路径约定只适用于 Linux/BSD")
+	}
+	t.Setenv("APPDATA", "")
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	want := filepath.Join(dir, "helmx.config.json")
+	if got := config.Path(); got != want {
+		t.Errorf("config.Path() = %q, want %q", got, want)
 	}
 }

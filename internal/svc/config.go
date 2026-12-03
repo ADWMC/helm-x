@@ -2,6 +2,7 @@ package svc
 
 import (
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 
 	"github.com/ADWMC/helm-x/internal/codexcfg"
 	"github.com/ADWMC/helm-x/internal/config"
@@ -34,7 +35,7 @@ type ConfigDiff struct {
 func (c *ConfigService) Preview() ([]ConfigDiff, error) {
 	h, ok := c.s.rt.Home()
 	if !ok {
-		return nil, fmt.Errorf("未找到 codex 配置目录")
+		return nil, fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
 	probe, err := h.Probe()
 	if err != nil {
@@ -46,16 +47,16 @@ func (c *ConfigService) Preview() ([]ConfigDiff, error) {
 		OldValue:   probe.BaseURL,
 		NewValue:   c.s.rt.Store.ProxyBaseURL(),
 		BackupPath: h.ProxyBakPath(),
-		UndoHint:   "点击「还原配置」或执行 helmx proxy --restore",
+		UndoHint:   i18n.T("svc.config.undo_restore"),
 	}}
 	for _, kv := range codexcfg.ContextDefaultKeys {
 		out = append(out, ConfigDiff{
 			TargetFile: h.ConfigPath(),
 			Key:        kv.Key,
-			OldValue:   "(读取中)",
+			OldValue:   i18n.T("svc.config.reading"),
 			NewValue:   kv.Val,
 			BackupPath: h.BakPath(),
-			UndoHint:   "点击「移除注入」或执行 helmx remove",
+			UndoHint:   i18n.T("svc.config.undo_remove"),
 		})
 	}
 	return out, nil
@@ -72,7 +73,7 @@ type ApplyResult struct {
 func (c *ConfigService) Apply() (ApplyResult, error) {
 	h, ok := c.s.rt.Home()
 	if !ok {
-		return ApplyResult{}, fmt.Errorf("未找到 codex 配置目录")
+		return ApplyResult{}, fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
 	res, err := h.Apply(codexcfg.ApplyOptions{ProxyAddr: c.s.rt.Store.ProxyBaseURL()})
 	if err != nil {
@@ -81,55 +82,55 @@ func (c *ConfigService) Apply() (ApplyResult, error) {
 
 	changed := []string{}
 	if res.NewBaseURL != "" {
-		changed = append(changed, fmt.Sprintf("base_url → %s", res.NewBaseURL))
+		changed = append(changed, fmt.Sprintf(i18n.T("svc.config.changed_base"), res.NewBaseURL))
 	}
 	for _, k := range res.InjectedKey {
-		changed = append(changed, "注入 "+k)
+		changed = append(changed, fmt.Sprintf(i18n.T("svc.config.changed_inject"), k))
 	}
 	if len(changed) == 0 {
-		changed = append(changed, "配置已是最新，无需改动")
+		changed = append(changed, i18n.T("svc.config.unchanged"))
 	}
 	if res.BackupMade {
-		changed = append(changed, "已备份原文到 "+res.BackupPath)
+		changed = append(changed, fmt.Sprintf(i18n.T("svc.config.backed_up"), res.BackupPath))
 	}
 
-	c.s.rt.Logger.Info("配置已注入：%v", changed)
+	c.s.rt.Logger.Info(i18n.T("svc.config.injected_log"), changed)
 	c.s.emit(EventConfigChg, nil)
-	return ApplyResult{OK: true, Changed: changed, Message: "注入完成"}, nil
+	return ApplyResult{OK: true, Changed: changed, Message: i18n.T("svc.config.inject_done")}, nil
 }
 
 // Remove 还原并清理注入。
 func (c *ConfigService) Remove() (ApplyResult, error) {
 	h, ok := c.s.rt.Home()
 	if !ok {
-		return ApplyResult{}, fmt.Errorf("未找到 codex 配置目录")
+		return ApplyResult{}, fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
 	res, err := h.Remove(codexcfg.RemoveOptions{})
 	if err != nil {
 		return ApplyResult{OK: false, Message: err.Error()}, err
 	}
 	if res.NothingToDo {
-		return ApplyResult{OK: true, Message: "没有可还原的备份"}, nil
+		return ApplyResult{OK: true, Message: i18n.T("svc.config.no_backup")}, nil
 	}
 
-	c.s.rt.Logger.Info("配置已从备份还原")
+	c.s.rt.Logger.Info("%s", i18n.T("svc.config.remove_done"))
 	c.s.emit(EventConfigChg, nil)
-	return ApplyResult{OK: true, Changed: []string{"config.toml 已还原"}, Message: "还原完成"}, nil
+	return ApplyResult{OK: true, Changed: []string{i18n.T("svc.config.changed_restored")}, Message: i18n.T("svc.config.remove_done")}, nil
 }
 
 // RestoreProxy 只还原 base_url（保留注入）。
 func (c *ConfigService) RestoreProxy() (ApplyResult, error) {
 	h, ok := c.s.rt.Home()
 	if !ok {
-		return ApplyResult{}, fmt.Errorf("未找到 codex 配置目录")
+		return ApplyResult{}, fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
 	done, err := h.RestoreProxy()
 	if err != nil {
 		return ApplyResult{OK: false, Message: err.Error()}, err
 	}
-	msg := "上游地址已还原"
+	msg := i18n.T("svc.config.upstream_restored")
 	if !done {
-		msg = "配置本就未指向本地代理"
+		msg = i18n.T("svc.config.not_proxied")
 	}
 	c.s.emit(EventConfigChg, nil)
 	return ApplyResult{OK: true, Message: msg}, nil
@@ -139,7 +140,7 @@ func (c *ConfigService) RestoreProxy() (ApplyResult, error) {
 func (c *ConfigService) OpenConfigDir() (string, error) {
 	h, ok := c.s.rt.Home()
 	if !ok {
-		return "", fmt.Errorf("未找到 codex 配置目录")
+		return "", fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
 	return h.Dir, nil
 }

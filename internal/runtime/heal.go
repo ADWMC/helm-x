@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"net"
 	"net/url"
 	"strings"
@@ -33,15 +34,15 @@ func healStaleProxy(h codexcfg.Home, logf func(level, format string, args ...any
 		return // 本地代理在跑：正常状态
 	}
 	if !h.HasProxyBackup() {
-		logf("warn", "codex 的 base_url 指向 %s 但该端口无人监听，且没有还原点；执行 helmx proxy --restore 或重新启动代理", probe.BaseURL)
+		logf("warn", i18n.T("runtime.heal.no_listener"), probe.BaseURL)
 		return
 	}
 	done, rerr := h.RestoreProxy()
 	switch {
 	case rerr != nil:
-		logf("warn", "上次异常退出留下的本地 base_url 还原失败: %v；执行 helmx proxy --restore 手工修复", rerr)
+		logf("warn", i18n.T("runtime.heal.restore_failed"), rerr)
 	case done:
-		logf("info", "检测到上次异常退出（base_url 指向无人的本地端口），已还原 codex 配置")
+		logf("info", "%s", i18n.T("runtime.heal.restored"))
 	}
 }
 

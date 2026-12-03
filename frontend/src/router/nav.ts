@@ -4,7 +4,8 @@ import type { IconName } from '@/components/Icon.vue'
 
 export interface NavItem {
   path: string
-  label: string
+  /** 文案 key（在 i18n locales 的 nav.item 下）。 */
+  labelKey: string
   /**
    * 图标名，对应 Icon.vue 的 PATHS。
    *
@@ -16,7 +17,8 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  label: string
+  /** 分组名 key（在 i18n locales 的 nav.group 下）。 */
+  labelKey: string
   items: NavItem[]
 }
 
@@ -30,29 +32,29 @@ export interface NavGroup {
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: '概览',
+    labelKey: 'nav.group.overview',
     items: [
-      { path: '/', label: '系统总览', icon: 'dashboard' },
-      { path: '/requests', label: '请求', icon: 'requests' },
-      { path: '/capture', label: '报文', icon: 'capture' },
-      { path: '/verify', label: '自检', icon: 'verify' },
+      { path: '/', labelKey: 'nav.item.overview', icon: 'dashboard' },
+      { path: '/requests', labelKey: 'nav.item.requests', icon: 'requests' },
+      { path: '/capture', labelKey: 'nav.item.capture', icon: 'capture' },
+      { path: '/verify', labelKey: 'nav.item.verify', icon: 'verify' },
     ],
   },
   {
-    label: '配置',
+    labelKey: 'nav.group.config',
     items: [
-      { path: '/services', label: '服务', icon: 'services' },
-      { path: '/prompts', label: '提示词', icon: 'prompts' },
-      { path: '/armor', label: '破甲', icon: 'armor' },
+      { path: '/services', labelKey: 'nav.item.services', icon: 'services' },
+      { path: '/prompts', labelKey: 'nav.item.prompts', icon: 'prompts' },
+      { path: '/armor', labelKey: 'nav.item.armor', icon: 'armor' },
     ],
   },
   {
-    label: '调试',
-    items: [{ path: '/qa', label: 'QA 帮助', icon: 'qa' }],
+    labelKey: 'nav.group.debug',
+    items: [{ path: '/qa', labelKey: 'nav.item.qa', icon: 'qa' }],
   },
   {
-    label: '日志',
-    items: [{ path: '/logs', label: '运行日志', icon: 'logs' }],
+    labelKey: 'nav.group.logs',
+    items: [{ path: '/logs', labelKey: 'nav.item.logs', icon: 'logs' }],
   },
 ]
 
@@ -82,20 +84,20 @@ export const ROUTES: { path: string; component: () => Promise<Component> }[] = [
 ]
 
 /**
- * 每页的标题。标题在内容区只出现一次（修 V3）。
+ * 每页的标题 key。标题在内容区只出现一次（修 V3）。
  *
  * 【2026-11-22 删掉 desc】原来每页标题下面还有一句"这页干什么"的说明，
  * 属于写给自己/评审的解释，使用者点进来就知道这页是干什么的 ——
  * 说明文字只在会话里讲，UI 里不留。
  */
-export const PAGE_META: Record<string, { title: string }> = {
-  '/': { title: '系统总览' },
-  '/requests': { title: '请求' },
-  '/capture': { title: '报文' },
-  '/verify': { title: '自检' },
-  '/services': { title: '服务' },
-  '/prompts': { title: '提示词' },
-  '/armor': { title: '破甲' },
-  '/qa': { title: 'QA 帮助' },
-  '/logs': { title: '运行日志' },
+export const PAGE_META: Record<string, { titleKey: string }> = {
+  '/': { titleKey: 'nav.item.overview' },
+  '/requests': { titleKey: 'nav.item.requests' },
+  '/capture': { titleKey: 'nav.item.capture' },
+  '/verify': { titleKey: 'nav.item.verify' },
+  '/services': { titleKey: 'nav.item.services' },
+  '/prompts': { titleKey: 'nav.item.prompts' },
+  '/armor': { titleKey: 'nav.item.armor' },
+  '/qa': { titleKey: 'nav.item.qa' },
+  '/logs': { titleKey: 'nav.item.logs' },
 }

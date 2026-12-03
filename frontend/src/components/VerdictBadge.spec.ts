@@ -1,7 +1,12 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import VerdictBadge from './VerdictBadge.vue'
 import { useVerdictStyle } from '@/composables/useVerdictStyle'
+import { i18n } from '@/i18n'
+
+beforeAll(() => {
+  i18n.global.locale.value = 'zh-CN'
+})
 
 // 注意：wrapper.attributes() 取的是多根组件的外层包装，不是渲染出的根元素。
 // 断言属性/文本一律走 wrapper.find('span')。

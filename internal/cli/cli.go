@@ -22,9 +22,11 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/ADWMC/helm-x/internal/config"
+	"github.com/ADWMC/helm-x/internal/i18n"
 )
 
 // ExitError 携带退出码，供 Run 返回。
@@ -35,7 +37,7 @@ type ExitError struct {
 
 func (e *ExitError) Error() string {
 	if e.Err == nil {
-		return fmt.Sprintf("退出码 %d", e.Code)
+		return i18n.T("cli.exit_code", e.Code)
 	}
 	return e.Err.Error()
 }
@@ -49,8 +51,38 @@ func SignalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
+// extractLang 从参数里摘出 `--lang LANG` / `--lang=LANG`，并返回剩余参数。
+// 语言是全局选项，各子命令都接受（帮助里也列出）。
+func extractLang(args []string) (string, []string) {
+	lang := ""
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--lang":
+			if i+1 < len(args) {
+				lang = args[i+1]
+				i++
+			}
+		case strings.HasPrefix(a, "--lang="):
+			lang = strings.TrimPrefix(a, "--lang=")
+		default:
+			out = append(out, a)
+		}
+	}
+	return lang, out
+}
+
 // Run 执行子命令并返回退出码。
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	// 语言：--lang 优先，其次环境变量（HELMX_LANG / LANG），最后默认中文。
+	if lang, rest := extractLang(args); lang != "" {
+		i18n.Set(lang)
+		args = rest
+	} else {
+		i18n.Set(string(i18n.DetectFromEnv()))
+	}
+
 	if len(args) == 0 {
 		usage(stdout)
 		return 0
@@ -90,7 +122,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		usage(stdout)
 		return 0
 	default:
-		fmt.Fprintf(stderr, "helmx: 未知子命令 %q\n\n", cmd)
+		fmt.Fprintf(stderr, i18n.T("cli.unknown_subcommand"), cmd)
 		usage(stderr)
 		return 2
 	}
@@ -110,44 +142,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprint(w, `helm-x — codex 本地映射层
-
-用法: helmx [子命令] [选项]
-
-不带子命令时启动图形界面。
-
-子命令:
-  proxy              本地映射代理（无窗口，供脚本/排查使用）
-  apply              注入 codex 配置
-  remove             还原并清理
-  verify             自检
-  activate           发送激活词做端到端验证
-  watch              自愈守护（前台）
-  ui                 浏览器控制台（无 WebView2 时的降级路径）
-
-proxy 选项:
-  --listen PORT          监听端口，默认 1800
-  --upstream URL         上游地址；缺省时从 codex 配置自动读取
-  --max-retries N        失败后额外重试次数；0 表示无限（默认 10）
-  --retry-delay SECONDS  固定重试间隔，默认 3
-  --no-retry             本次运行禁用重试
-  --passthrough          关闭全部内容转换（对照排查用）
-  --dry-run              只计算不发上游
-  --no-apply             只起代理，不改写 codex 配置（对着假上游做验证用）
-  --restore              手动还原 codex 配置后退出
-
-apply 选项:
-  --no-proxy             只注入上下文默认键，不改 base_url
-  --listen PORT          写入配置的代理端口，默认 1800
-
-verify 选项:
-  --e2e                  额外执行一次 codex 激活验证（慢）
-
-示例:
-  helmx proxy --max-retries 0       无限重试
-  helmx proxy --no-retry            禁用本次重试
-  helmx apply && helmx verify
-`)
+	fmt.Fprint(w, i18n.T("cli.usage"))
 }
 
 // configStore 构造运行时配置。
@@ -159,57 +154,19 @@ func configStore() *config.Store {
 func subUsage(w io.Writer, cmd string) {
 	switch cmd {
 	case "proxy":
-		fmt.Fprint(w, `用法: helmx proxy [选项]
-
-  --listen PORT          监听端口，默认 1800
-  --upstream URL         上游地址；缺省时从 codex 配置自动读取
-  --max-retries N        失败后额外重试次数（与 --no-retry 互斥）
-  --retry-delay SECONDS  重试间隔，默认 3
-  --no-retry             本次运行禁用重试（优先于配置文件）
-  --passthrough          关闭全部内容转换（对照排查用）
-  --dry-run              只计算不发上游，且不改写 codex 配置
-  --no-apply             只起代理，不改写 codex 配置（端到端验证用）
-  --restore              还原 codex 配置后退出
-  --help, -h             显示本帮助
-
-按 Ctrl+C 退出时会自动还原 codex 配置。
-`)
+		fmt.Fprint(w, i18n.T("cli.help.proxy"))
 	case "apply":
-		fmt.Fprint(w, `用法: helmx apply [选项]
-
-  --no-proxy             只注入上下文默认键，不改 base_url
-  --listen PORT          写入配置的代理端口，默认 1800
-  --help, -h             显示本帮助
-`)
+		fmt.Fprint(w, i18n.T("cli.help.apply"))
 	case "remove":
-		fmt.Fprint(w, `用法: helmx remove [选项]
-
-  --keep-proxy-backup    保留 base_url 还原点
-  --force                允许用旧备份整文件覆盖当前配置（会丢后加的键）
-  --help, -h             显示本帮助
-`)
+		fmt.Fprint(w, i18n.T("cli.help.remove"))
 	case "verify":
-		fmt.Fprint(w, `用法: helmx verify [选项]
-
-  --e2e                  额外跑一次 codex 激活验证
-  --help, -h             显示本帮助
-`)
+		fmt.Fprint(w, i18n.T("cli.help.verify"))
 	case "activate":
-		fmt.Fprint(w, `用法: helmx activate
-
-发送激活词做端到端验证。
-`)
+		fmt.Fprint(w, i18n.T("cli.help.activate"))
 	case "watch":
-		fmt.Fprint(w, `用法: helmx watch
-
-前台自愈守护：代理掉线时自动拉起。
-`)
+		fmt.Fprint(w, i18n.T("cli.help.watch"))
 	case "ui":
-		fmt.Fprint(w, `用法: helmx ui [选项]
-
-  --listen PORT          控制台端口，默认自动选择
-  --help, -h             显示本帮助
-`)
+		fmt.Fprint(w, i18n.T("cli.help.ui"))
 	default:
 		usage(w)
 	}

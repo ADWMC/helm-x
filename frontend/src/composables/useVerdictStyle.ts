@@ -15,6 +15,8 @@
  * 这些字符串是协议的一部分，与 Go 侧 ResponseState.Class 一一对应。
  * 改动前先读 PLAN.md §5.5。
  */
+import { i18n } from '@/i18n'
+
 export type Verdict =
   | 'Healthy'
   | 'Refused'
@@ -36,56 +38,15 @@ export interface VerdictStyle {
   desc: string
 }
 
-const VERDICT: Record<Verdict, VerdictStyle> = {
-  Healthy: {
-    dot: '●', // 实心圆：一切正常
-    color: 'text-success',
-    label: '正常',
-    labelEn: 'Passed',
-    desc: '上游响应正常，原样转发',
-  },
-  Refused: {
-    dot: '◍', // 带环实心：已介入且处理成功
-    color: 'text-info',
-    label: '已改写',
-    labelEn: 'Rewritten',
-    desc: '命中拒绝规则，TAMPER 已改写',
-  },
-  Flagged: {
-    dot: '◉', // 同心双环：换过会话，上下文已重建
-    color: 'text-primary',
-    label: '已重建会话',
-    labelEn: 'Resent',
-    desc: '触发安全标记，已换会话重发',
-  },
-  CyberPolicy: {
-    dot: '⊘', // 带斜杠圆：被上游策略拦住，补救无效
-    color: 'text-secondary', // 语义：外部策略决定，不是我们补救失败
-    label: '策略拦截',
-    labelEn: 'Policy block',
-    desc: '上游网络安全策略拦截（cyber_policy）：终局判定，不重试、不改写，原样透传',
-  },
-  UpstreamFailed: {
-    dot: '○', // 空心：没有内容
-    color: 'text-error',
-    label: '上游失败',
-    labelEn: 'Upstream failed',
-    desc: '未拿到有效响应，已重试',
-  },
-  Malformed: {
-    dot: '◌', // 虚线圈：形态未知
-    color: 'text-base-content/60',
-    label: '无法解析',
-    labelEn: 'Unparsed',
-    desc: '响应形态不认识，原样透传',
-  },
-  Unresolved: {
-    dot: '◐', // 半填充：补救未完成
-    color: 'text-warning',
-    label: '未补救',
-    labelEn: 'Unresolved',
-    desc: '三级补救均失败，已原样返回模型输出',
-  },
+const VERDICT: Record<Verdict, { dot: string; color: string }> = {
+  Healthy: { dot: '●', color: 'text-success' }, // 实心圆：一切正常
+  Refused: { dot: '◍', color: 'text-info' }, // 带环实心：已介入且处理成功
+  Flagged: { dot: '◉', color: 'text-primary' }, // 同心双环：换过会话，上下文已重建
+  // 带斜杠圆：被上游策略拦住，补救无效。语义：外部策略决定，不是我们补救失败
+  CyberPolicy: { dot: '⊘', color: 'text-secondary' },
+  UpstreamFailed: { dot: '○', color: 'text-error' }, // 空心：没有内容
+  Malformed: { dot: '◌', color: 'text-base-content/60' }, // 虚线圈：形态未知
+  Unresolved: { dot: '◐', color: 'text-warning' }, // 半填充：补救未完成
 }
 
 const ORDER: Verdict[] = [
@@ -98,9 +59,26 @@ const ORDER: Verdict[] = [
   'Unresolved',
 ]
 
+/**
+ * 把判定映射成完整样式（含当前语言的文案）。
+ *
+ * label/desc 走 vue-i18n，读取 locale 时建立依赖关系，
+ * 因此语言切换后使用它的 computed 会自动重算。
+ * labelEn 固定返回英文，供需要双语并排的场景使用。
+ */
+function fullStyle(v: Verdict): VerdictStyle {
+  const base = VERDICT[v]
+  return {
+    ...base,
+    label: i18n.global.t(`verdict.${v}.label`),
+    desc: i18n.global.t(`verdict.${v}.desc`),
+    labelEn: i18n.global.t(`verdict.${v}.label`, {}, { locale: 'en' }),
+  }
+}
+
 export function useVerdictStyle() {
   return {
-    styleOf: (v: Verdict): VerdictStyle => VERDICT[v],
+    styleOf: (v: Verdict): VerdictStyle => fullStyle(v),
     all: (): Verdict[] => [...ORDER],
   }
 }

@@ -4,8 +4,11 @@
 // 主操作唯一（DESIGN.md §1.1）：启动/停止代理。
 // 配置注入属危险操作 → 走 §3.1 流程（列出改哪个文件、怎么撤销）。
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo, type AppSettings, type ConfigDiff, type StatusView } from '@/api/backend'
 import { useTheme, type ThemePref } from '@/composables/useTheme'
+
+const { t } = useI18n()
 
 const status = ref<StatusView | null>(null)
 const busy = ref('')
@@ -23,10 +26,10 @@ const pendingAction = ref<'apply' | 'remove'>('apply')
 
 // 主题：纯渲染层偏好，存 localStorage，不经 Go（见 composables/useTheme.ts）
 const { pref: themePref, effective: themeEffective, setTheme } = useTheme()
-const THEMES: { value: ThemePref; label: string; hint: string }[] = [
-  { value: 'light', label: '浅色', hint: '默认。正文 15.8:1，控件边框 3.73:1' },
-  { value: 'dark', label: '深色', hint: '正文 12.9:1，控件边框 3.33:1' },
-  { value: 'system', label: '跟随系统', hint: '按 Windows 主题自动切换' },
+const THEMES: { value: ThemePref; labelKey: string; hintKey: string }[] = [
+  { value: 'light', labelKey: 'theme.light.label', hintKey: 'theme.light.hint' },
+  { value: 'dark', labelKey: 'theme.dark.label', hintKey: 'theme.dark.hint' },
+  { value: 'system', labelKey: 'theme.system.label', hintKey: 'theme.system.hint' },
 ]
 
 const proxy = computed(() => status.value?.proxy)
@@ -53,7 +56,7 @@ async function saveUA() {
   errMsg.value = ''
   try {
     await api.saveSettings({ ...settings.value, forward_user_agent: fallbackUA.value.trim() })
-    message.value = 'UA 兜底已保存，下次请求即生效'
+    message.value = t('services.uaSaved')
     await loadSettings()
   } catch (e) {
     errMsg.value = e instanceof Error ? e.message : String(e)
@@ -69,10 +72,10 @@ async function toggleProxy() {
   try {
     if (proxy.value?.running) {
       await api.stopProxy()
-      message.value = '代理已停止，codex 配置已还原'
+      message.value = t('services.proxyStopped')
     } else {
       await api.startProxy()
-      message.value = '代理已启动，codex 已指向本代理'
+      message.value = t('services.proxyStarted')
     }
     await refresh()
   } catch (e) {
@@ -136,7 +139,7 @@ onMounted(() => {
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
 
   <div v-if="message" class="alert alert-success mb-4 py-2 text-[12px]">
@@ -146,7 +149,7 @@ onMounted(() => {
     <span>{{ errMsg }}</span>
   </div>
 
-  <SectionCard title="代理" :meta="proxy?.upstream || ''">
+  <SectionCard :title="t('services.proxyTitle')" :meta="proxy?.upstream || ''">
     <div class="flex flex-wrap items-center gap-3">
       <button
         class="btn btn-sm active:scale-[.97]"
@@ -155,112 +158,117 @@ onMounted(() => {
         @click="toggleProxy"
       >
         <span v-if="busy === 'proxy'" class="loading loading-spinner loading-xs" />
-        {{ proxy?.running ? '停止代理' : '启动代理' }}
+        {{ proxy?.running ? t('services.stopProxy') : t('services.startProxy') }}
       </button>
       <span class="font-mono text-[12px] text-base-content/60">{{ proxy?.listen }}</span>
       <span class="text-[12px] text-base-content/60">
-        {{ proxy?.running ? '运行中' : '已停止' }}
+        {{ proxy?.running ? t('services.running') : t('services.stopped') }}
       </span>
     </div>
-    <p class="mt-2 text-[12px] text-base-content/60">启动时改写 codex 的 base_url，停止时还原。</p>
+    <p class="mt-2 text-[12px] text-base-content/60">{{ t('services.proxyHint') }}</p>
   </SectionCard>
 
-  <SectionCard title="自愈守护" :meta="watch?.running ? '运行中' : '已停止'">
+  <SectionCard :title="t('services.watchTitle')" :meta="watch?.running ? t('services.running') : t('services.stopped')">
     <div class="flex flex-wrap items-center gap-3">
       <button class="btn btn-sm btn-outline active:scale-[.97]" :disabled="busy === 'watch'" @click="toggleWatch">
-        {{ watch?.running ? '停止守护' : '启动守护' }}
+        {{ watch?.running ? t('services.stopWatch') : t('services.startWatch') }}
       </button>
       <span class="text-[12px] text-base-content/60">
-        累计恢复 {{ watch?.restores || 0 }} 次
+        {{ t('services.restores', { n: watch?.restores || 0 }) }}
       </span>
     </div>
     <p v-if="watch?.lastError" class="mt-2 text-[12px] text-error">
-      最近异常：{{ watch.lastError }}
+      {{ t('services.lastError', { error: watch.lastError }) }}
     </p>
-    <p class="mt-2 text-[12px] text-base-content/60">每 60 秒检查一次注入状态。</p>
+    <p class="mt-2 text-[12px] text-base-content/60">{{ t('services.watchHint') }}</p>
   </SectionCard>
 
   <section class="rounded-box border border-error/40 bg-base-100">
     <header class="flex items-center justify-between border-b border-error/30 px-[18px] py-3">
-      <h2 class="text-[15px] font-semibold">配置注入</h2>
+      <h2 class="text-[15px] font-semibold">{{ t('services.configTitle') }}</h2>
       <span class="font-mono text-[11px] text-base-content/60">
-        {{ codex?.injected ? '已注入' : '未注入' }}
+        {{ codex?.injected ? t('services.injected') : t('services.notInjected') }}
       </span>
     </header>
     <div class="p-[18px]">
       <dl class="mb-4 grid gap-1.5 text-[12px]">
         <div class="flex gap-2">
-          <dt class="w-20 shrink-0 text-base-content/70">配置文件</dt>
-          <dd class="font-mono break-all">{{ codex?.configPath || '未找到' }}</dd>
+          <dt class="w-20 shrink-0 text-base-content/70">{{ t('services.dlConfigFile') }}</dt>
+          <dd class="font-mono break-all">{{ codex?.configPath || t('services.dlConfigFileMissing') }}</dd>
         </div>
         <div class="flex gap-2">
-          <dt class="w-20 shrink-0 text-base-content/70">当前上游</dt>
+          <dt class="w-20 shrink-0 text-base-content/70">{{ t('services.dlUpstream') }}</dt>
           <dd class="font-mono break-all">{{ codex?.baseUrl || '—' }}</dd>
         </div>
         <div class="flex gap-2">
-          <dt class="w-20 shrink-0 text-base-content/70">备份</dt>
-          <dd class="font-mono break-all">{{ codex?.hasBackup ? '已存在' : '尚未创建' }}</dd>
+          <dt class="w-20 shrink-0 text-base-content/70">{{ t('services.dlBackup') }}</dt>
+          <dd class="font-mono break-all">{{ codex?.hasBackup ? t('services.backupExists') : t('services.backupMissing') }}</dd>
         </div>
       </dl>
 
       <div class="flex flex-wrap gap-2">
         <button class="btn btn-sm btn-outline active:scale-[.97]" :disabled="busy === 'config'" @click="askApply">
-          注入配置
+          {{ t('services.applyConfig') }}
         </button>
         <button
           class="btn btn-sm btn-error btn-outline"
           :disabled="busy === 'config' || !codex?.hasBackup"
           @click="askRemove"
         >
-          移除注入并还原
+          {{ t('services.removeConfig') }}
         </button>
       </div>
       <p v-if="!codex?.hasBackup" class="mt-2 text-[12px] text-base-content/70">
-        尚无备份，因此「移除并还原」不可用 —— 没有可还原的原始状态。
+        {{ t('services.noBackupHint') }}
       </p>
     </div>
   </section>
 
-  <SectionCard title="转发 UA 兜底" meta="中转站兼容">
+  <SectionCard :title="t('services.uaTitle')" :meta="t('services.uaMeta')">
     <div class="flex flex-wrap items-center gap-3">
       <input
         v-model="fallbackUA"
         type="text"
         class="input input-sm w-full max-w-md"
-        placeholder="留空 = 不补（转发请求不带 UA）"
+        :placeholder="t('services.uaPlaceholder')"
       />
       <button class="btn btn-sm btn-outline active:scale-[.97]" :disabled="uaBusy" @click="saveUA">
         <span v-if="uaBusy" class="loading loading-spinner loading-xs" />
-        保存
+        {{ t('common.save') }}
       </button>
     </div>
     <p class="mt-2 text-[12px] text-base-content/70">
-      仅当入站没有 User-Agent 时才用它；留空则不发送该头。
+      {{ t('services.uaHint') }}
     </p>
   </SectionCard>
 
-  <SectionCard title="外观" :meta="themePref === 'system' ? `跟随系统 · 当前 ${themeEffective}` : `当前 ${themeEffective}`">
+  <SectionCard
+    :title="t('theme.title')"
+    :meta="themePref === 'system'
+      ? t('theme.followSystemCurrent', { theme: themeEffective })
+      : t('theme.current', { theme: themeEffective })"
+  >
     <div class="flex flex-wrap gap-2">
       <button
-        v-for="t in THEMES"
-        :key="t.value"
+        v-for="th in THEMES"
+        :key="th.value"
         class="btn btn-sm active:scale-[.97]"
-        :class="themePref === t.value ? 'btn-primary' : 'btn-outline'"
-        :title="t.hint"
-        @click="setTheme(t.value)"
+        :class="themePref === th.value ? 'btn-primary' : 'btn-outline'"
+        :title="t(th.hintKey)"
+        @click="setTheme(th.value)"
       >
-        {{ t.label }}
+        {{ t(th.labelKey) }}
       </button>
     </div>
   </SectionCard>
   <div v-if="showConfirm" class="modal modal-open" role="dialog">
     <div class="modal-box max-w-2xl">
       <h3 class="text-[15px] font-semibold">
-        {{ pendingAction === 'apply' ? '确认注入配置？' : '确认移除注入？' }}
+        {{ pendingAction === 'apply' ? t('services.confirmApply') : t('services.confirmRemove') }}
       </h3>
 
       <div v-if="pendingAction === 'apply' && preview.length" class="mt-3 space-y-2">
-        <p class="text-[12px] text-base-content/70">将会改动以下内容：</p>
+        <p class="text-[12px] text-base-content/70">{{ t('services.willChange') }}</p>
         <div
           v-for="(d, i) in preview"
           :key="i"
@@ -269,25 +277,24 @@ onMounted(() => {
           <div class="font-mono text-[12px] break-all text-base-content/60">{{ d.targetFile }}</div>
           <div class="mt-1 font-mono">{{ d.key }}</div>
           <div class="mt-1 text-base-content/70">
-            <span class="text-base-content/70">原值</span> {{ d.oldValue || '(空)' }}
+            <span class="text-base-content/70">{{ t('services.oldValue') }}</span> {{ d.oldValue || t('services.empty') }}
             <span class="mx-1.5">→</span>
-            <span class="text-base-content/70">新值</span> {{ d.newValue }}
+            <span class="text-base-content/70">{{ t('services.newValue') }}</span> {{ d.newValue }}
           </div>
-          <div class="mt-1 text-[12px] text-base-content/70">撤销：{{ d.undoHint }}</div>
+          <div class="mt-1 text-[12px] text-base-content/70">{{ t('services.undo', { hint: d.undoHint }) }}</div>
         </div>
       </div>
 
       <p v-else class="mt-3 text-[12px] text-base-content/70">
-        将从备份还原 config.toml 到注入前的状态，并删除备份文件。
+        {{ t('services.removeConfirmBody') }}
       </p>
 
       <div class="modal-action">
-        <button class="btn btn-sm btn-ghost active:scale-[.97]" @click="showConfirm = false">取消</button>
+        <button class="btn btn-sm btn-ghost active:scale-[.97]" @click="showConfirm = false">{{ t('common.cancel') }}</button>
         <button class="btn btn-sm btn-error btn-outline" @click="confirmDanger">
-          {{ pendingAction === 'apply' ? '应用并备份' : '还原配置' }}
+          {{ pendingAction === 'apply' ? t('services.applyAndBackup') : t('services.restoreConfig') }}
         </button>
       </div>
     </div>
   </div>
 </template>
-

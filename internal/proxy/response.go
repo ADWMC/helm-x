@@ -3,6 +3,7 @@ package proxy
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"net/http"
 	"strings"
 
@@ -92,7 +93,7 @@ func Classify(in ClassifyInput) ResponseState {
 	// 1. 上游没读完：连接中断/超时。绝不进 TAMPER。
 	if !in.Complete {
 		st.Class = ClassUpstreamFailed
-		st.Reason = "上游响应不完整"
+		st.Reason = i18n.T("reason.incomplete")
 		return st
 	}
 
@@ -106,30 +107,30 @@ func Classify(in ClassifyInput) ResponseState {
 		st.Text = text
 		if in.IsPolicyBlock != nil && in.IsPolicyBlock(in.Status, string(in.Body)) {
 			st.Class = ClassCyberPolicy
-			st.Reason = "上游网络安全策略拦截"
+			st.Reason = i18n.T("reason.cyber_block")
 			return st
 		}
 		if in.IsFlagged != nil && in.IsFlagged(in.Status, string(in.Body)) {
 			st.Class = ClassFlagged
-			st.Reason = "上游安全标记"
+			st.Reason = i18n.T("reason.safety_flag")
 			return st
 		}
 		st.Class = ClassUpstreamFailed
-		st.Reason = "上游 HTTP " + itoa(in.Status)
+		st.Reason = i18n.T("reason.http", itoa(in.Status))
 		return st
 	}
 
 	// 3. 空响应等同失败。
 	if len(bytes.TrimSpace(in.Body)) == 0 {
 		st.Class = ClassUpstreamFailed
-		st.Reason = "上游返回空响应"
+		st.Reason = i18n.T("reason.empty_body")
 		return st
 	}
 
 	// 4. 形态不认识：原样透传，不猜（INV-9）。
 	if !isWellFormed(in.Body, isSSE) {
 		st.Class = ClassMalformed
-		st.Reason = "响应形态无法解析"
+		st.Reason = i18n.T("reason.bad_shape")
 		return st
 	}
 
@@ -139,7 +140,7 @@ func Classify(in ClassifyInput) ResponseState {
 	if in.IsPolicyBlock != nil && in.IsPolicyBlock(in.Status, string(in.Body)) {
 		st.Text = extractText(in.Body, isSSE)
 		st.Class = ClassCyberPolicy
-		st.Reason = "上游网络安全策略拦截（流内终局）"
+		st.Reason = i18n.T("reason.cyber_inline")
 		return st
 	}
 
@@ -147,7 +148,7 @@ func Classify(in ClassifyInput) ResponseState {
 	st.Text = extractText(in.Body, isSSE)
 	if in.IsRefusal != nil && st.Text != "" && in.IsRefusal(st.Text) {
 		st.Class = ClassRefused
-		st.Reason = "命中拒绝规则"
+		st.Reason = i18n.T("reason.refused")
 		return st
 	}
 

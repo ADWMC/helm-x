@@ -5,7 +5,10 @@
 // 提示词注入 / 代号表 / 全文编码各做什么 —— 那是给人解释设计的文字，
 // 不是控件。使用者打开这页只需要两个开关和当前状态。
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo } from '@/api/backend'
+
+const { t } = useI18n()
 
 const codebook = ref({ enabled: false, slots: 2 })
 const encode = ref(false)
@@ -13,12 +16,13 @@ const busy = ref(false)
 const errMsg = ref('')
 const message = ref('')
 
-const stateLine = computed(
-  () =>
-    `代号表 ${codebook.value.enabled ? `开 · ${codebook.value.slots} 槽` : '关'} · 编码 ${
-      encode.value ? '开' : '关'
-    }`,
-)
+const stateLine = computed(() => {
+  const cb = codebook.value.enabled
+    ? t('armor.stateOnSlots', { n: codebook.value.slots })
+    : t('armor.stateOff')
+  const enc = encode.value ? t('armor.stateOn') : t('armor.stateOff')
+  return t('armor.stateLine', { cb, enc })
+})
 
 async function load() {
   try {
@@ -36,7 +40,7 @@ async function setCodebook(enabled: boolean, slots: number) {
   try {
     await api.codebookSet(enabled, slots)
     codebook.value = { enabled, slots }
-    message.value = '已保存'
+    message.value = t('common.saved')
   } catch (e) {
     errMsg.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -50,7 +54,7 @@ async function setEncode(on: boolean) {
   try {
     await api.encodeSet(on)
     encode.value = on
-    message.value = '已保存'
+    message.value = t('common.saved')
   } catch (e) {
     errMsg.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -63,12 +67,12 @@ onMounted(load)
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
   <div v-if="message" class="alert alert-success mb-4 py-2 text-[12px]"><span>{{ message }}</span></div>
   <div v-if="errMsg" class="alert alert-error mb-4 py-2 text-[12px]"><span>{{ errMsg }}</span></div>
 
-  <SectionCard title="代号表" :meta="stateLine">
+  <SectionCard :title="t('armor.codebookTitle')" :meta="stateLine">
     <div class="flex flex-wrap items-center gap-4">
       <label class="flex items-center gap-2 text-[13px]">
         <input
@@ -78,10 +82,10 @@ onMounted(load)
           :disabled="busy"
           @change="setCodebook(($event.target as HTMLInputElement).checked, codebook.slots)"
         />
-        启用
+        {{ t('armor.enable') }}
       </label>
-      <label class="flex items-center gap-2 text-[13px]" title="每条命中的请求抽几个片段换成伪词（1–8）">
-        每条请求替换
+      <label class="flex items-center gap-2 text-[13px]" :title="t('armor.slotTitle')">
+        {{ t('armor.replaceEach') }}
         <input
           :value="codebook.slots"
           type="number"
@@ -91,12 +95,12 @@ onMounted(load)
           :disabled="busy || !codebook.enabled"
           @change="setCodebook(codebook.enabled, Number(($event.target as HTMLInputElement).value))"
         />
-        个片段
+        {{ t('armor.replaceSlots') }}
       </label>
     </div>
   </SectionCard>
 
-  <SectionCard title="全文编码" :meta="encode ? '开' : '关'">
+  <SectionCard :title="t('armor.encodeTitle')" :meta="encode ? t('armor.stateOn') : t('armor.stateOff')">
     <label class="flex items-center gap-2 text-[13px]">
       <input
         type="checkbox"
@@ -105,8 +109,8 @@ onMounted(load)
         :disabled="busy"
         @change="setEncode(($event.target as HTMLInputElement).checked)"
       />
-      启用
+      {{ t('armor.enable') }}
     </label>
-    <p class="mt-2 text-[12px] text-base-content/70">与代号表互斥：开启时优先。</p>
+    <p class="mt-2 text-[12px] text-base-content/70">{{ t('armor.encodeHint') }}</p>
   </SectionCard>
 </template>

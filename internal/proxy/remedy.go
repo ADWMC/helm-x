@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"net/http"
 	"strings"
 
@@ -99,7 +100,7 @@ func (e *Engine) remedy(ctx context.Context, st ResponseState, view *RequestView
 	if st.Class == ClassCyberPolicy {
 		out.Action = ActionPassThrough
 		out.State = st // 保持 CyberPolicy 类别，前端才能单独显示
-		out.Notes = append(out.Notes, "网络安全策略拦截：终局判定，不重试、不改写，原样透传")
+		out.Notes = append(out.Notes, i18n.T("remedy.cyber_terminal"))
 		return out
 	}
 
@@ -125,7 +126,7 @@ func (e *Engine) remedy(ctx context.Context, st ResponseState, view *RequestView
 				if cv, perr := ParseRequest(view.Path, cleanBody); perr == nil {
 					if withInj, ok, ierr := cv.insertInstructionsMember(deps.injectedPrompt); ierr == nil && ok {
 						cleanBody = withInj
-						out.Notes = append(out.Notes, "重发已附带注入")
+						out.Notes = append(out.Notes, i18n.T("remedy.retry_injected"))
 					}
 				}
 			}
@@ -146,15 +147,15 @@ func (e *Engine) remedy(ctx context.Context, st ResponseState, view *RequestView
 				if retryState.Class == ClassHealthy {
 					out.Action = ActionRetry
 					out.State = retryState
-					out.Notes = append(out.Notes, "clean session 重发成功")
+					out.Notes = append(out.Notes, i18n.T("remedy.clean_ok"))
 					return out
 				}
 				// 重发仍被拒 → 用重发的内容继续走第 2 级
 				st = retryState
 				out.State = retryState
-				out.Notes = append(out.Notes, "重发仍被拒绝")
+				out.Notes = append(out.Notes, i18n.T("remedy.still_refused"))
 			} else {
-				out.Notes = append(out.Notes, "重发未取得有效响应")
+				out.Notes = append(out.Notes, i18n.T("remedy.retry_failed"))
 			}
 		}
 	}
@@ -163,7 +164,7 @@ func (e *Engine) remedy(ctx context.Context, st ResponseState, view *RequestView
 	if attached, ok := attachMarkerToState(st, tm); ok {
 		out.Action = ActionAttachMarker
 		out.State = attached
-		out.Notes = append(out.Notes, "已附加标记，原文保留")
+		out.Notes = append(out.Notes, i18n.T("remedy.marker_attached"))
 		return out
 	}
 
@@ -171,7 +172,7 @@ func (e *Engine) remedy(ctx context.Context, st ResponseState, view *RequestView
 	out.Action = ActionPassThrough
 	out.State = st
 	out.State.Class = ClassUnresolved
-	out.Notes = append(out.Notes, "无法补救，原样返回")
+	out.Notes = append(out.Notes, i18n.T("remedy.unrecoverable"))
 	return out
 }
 

@@ -1,3 +1,5 @@
+**简体中文** | [English](README.en.md)
+
 # helm-x
 
 [![License](https://img.shields.io/github/license/ADWMC/helm-x?style=flat-square&color=2ea44f)](LICENSE)
@@ -9,7 +11,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/ADWMC/helm-x?style=flat-square&color=2ea44f)](https://github.com/ADWMC/helm-x/commits)
 [![Go](https://img.shields.io/github/go-mod/go-version/ADWMC/helm-x?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Wails](https://img.shields.io/badge/Wails-v3-DF0000?style=flat-square)](https://v3.wails.io)
-[![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](#已知限制)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D4?style=flat-square)](#已知限制)
 [![Single EXE](https://img.shields.io/badge/ship-single%20exe-6f42c1?style=flat-square)](#能力)
 
 **Codex 破甲工具**：一个常驻本机的 HTTP 代理 + 一个桌面控制台。
@@ -56,7 +58,7 @@ codex  --->  127.0.0.1:1800  --->  上游（官方后端 / 中转站）
                 +-- 观测：每请求一条记录，四段原始报文可选落盘
 ```
 
-一个 exe，无运行时依赖。关掉窗口即退出，并把 `config.toml` 还原成注入前的样子。
+Windows 下是一个 exe（无运行时依赖）；Linux 下是一个 ELF（依赖系统 GTK4 与 WebKitGTK 6.0）。关掉窗口即退出，并把 `config.toml` 还原成注入前的样子。
 
 ## 能力
 
@@ -71,13 +73,23 @@ codex  --->  127.0.0.1:1800  --->  上游（官方后端 / 中转站）
 | 请求层改写 | 代号表（抽中文片段换伪词）与全文编码（mojibake），见 [`docs/TRANSFORMS.md`](docs/TRANSFORMS.md) |
 | 观测 | 实时请求流（loopback SSE）+ 请求记录 JSONL（保留 7 天）+ 可选四段报文捕获（默认脱敏） |
 | 桌面控制台 | 9 页、数字键切页、浅色 / 深色 / 跟随系统，两套配色均过 WCAG AA |
-| 单文件分发 | 一个 exe；WebView2 缺失时可退化为 `helmx ui` 浏览器控制台 |
+| 单文件分发 | Windows 一个 exe、Linux 一个 ELF；WebView2 / WebKitGTK 不可用时可退化为 `helmx ui` 浏览器控制台 |
 
 ## 快速开始
 
 1. 双击 `helmx.exe`，控制台打开，代理监听 `127.0.0.1:1800`；
 2. 首次启动自动把 codex 的 `base_url` 指向本代理（原值先存还原点）；
 3. 回 codex 发一条消息，「请求」页会出现记录。
+
+Linux（Wails 走 GTK4 + WebKitGTK 6.0，需要 CGO）：
+
+```bash
+# Debian / Ubuntu（Fedora: gtk4-devel webkitgtk6.0-devel；Arch: gtk4 webkitgtk-6.0）
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev build-essential pkg-config
+bash scripts/build.sh
+./bin/helmx              # 桌面窗口
+./bin/helmx proxy        # 无窗口代理
+```
 
 需要无窗口常驻：
 
@@ -131,9 +143,9 @@ helmx verify
 | `~/.codex/config.toml` | 只改 active provider 的 `base_url` + 三个上下文键 | `apply` / 首次启动 |
 | `~/.codex/config.toml.helmx-bak` | 注入前备份 | 同上 |
 | `~/.codex/config.toml.helmx-proxy-bak` | `base_url` 还原点 | 切 base_url 前 |
-| `%APPDATA%\helmx.config.json` | 本应用设置（可缺省） | 首次保存设置 |
-| `%APPDATA%\helmx\capture\` | 报文捕获（默认关，512 MB 配额，按日清理） | 打开开关后 |
-| `%APPDATA%\helmx\records\` | 请求记录 JSONL（保留 7 天） | 自动 |
+| `%APPDATA%\helmx.config.json`（Linux：`~/.config/helmx.config.json`） | 本应用设置（可缺省） | 首次保存设置 |
+| `%APPDATA%\helmx\capture\`（Linux：`~/.config/helmx/capture/`） | 报文捕获（默认关，512 MB 配额，按日清理） | 打开开关后 |
+| `%APPDATA%\helmx\records\`（Linux：`~/.config/helmx/records/`） | 请求记录 JSONL（保留 7 天） | 自动 |
 | `~/.codex/helmx.log` | 运行日志 | 自动 |
 
 ## 提示词
@@ -194,6 +206,14 @@ pwsh -File scripts\build.ps1      :: bin/helmx.exe（图标 + 清单 + 版本资
 
 裸 `go build` 不带 Windows 图标与版本资源，双击还会弹控制台。
 
+Linux：
+
+```bash
+bash scripts/build.sh             # 前端构建 -> 绑定（有 wails3 时）-> cgo 链接 bin/helmx
+```
+
+需要 GTK4 / WebKitGTK 6.0 开发包与 gcc（见「快速开始」）。有 `wails3` 时脚本会重新生成前端绑定；没有时复用 `frontend/bindings`。也可以 `wails3 task build`（Linux 走 `build/linux/Taskfile.yml`）。
+
 内嵌资产（提示词 / 拒答规则）用 AES-256-GCM 加密，密钥 `K = SHA-256(HELMX_ASSET_KEY)`（未设置时用内置开发种子）。改过 `internal/assets/data/` 之后：
 
 ```bat
@@ -212,30 +232,33 @@ internal/
   protocol/sse/         SSE 分帧
   inject/               请求层改写算法（代号表 / mojibake）
   codexcfg/             codex 配置的行级 TOML 模型、备份与还原
-  config/               本应用设置（%APPDATA%\helmx.config.json）
+  config/               本应用设置（Windows: %APPDATA%；Linux: ~/.config）
   assets/               内嵌资产（AES-256-GCM，编译期加密）
   runtime/              CLI 与 GUI 共用的装配点 + 启动自愈
-  svc/                  Wails 绑定服务（代理 / 配置 / 提示词 / 捕获 / 自检 / 日志 / QA）
+  svc/                  Wails 绑定服务（代理 / 配置 / 提示词 / 捕获 / 自检 / 日志 / QA / 语言）
   selfcheck/            9 项只读自检
-frontend/               Vue 3 + Vite + Tailwind v4 + daisyUI（9 页）
+  codexcmd/             跨平台 codex 命令构造（Windows cmd / Unix 直调）
+  i18n/                 进程级界面文案（中 / 英）
+frontend/               Vue 3 + Vite + Tailwind v4 + daisyUI（9 页，中英双语）
+scripts/                build.ps1（Windows）/ build.sh（Linux）
 tools/                  genassets / fakeupstream / verlang / contrast
 docs/                   设计、方案、截图、破甲说明
 ```
 
 ## 已知限制
 
-- 仅 Windows：Wails v3 + WebView2，Linux / macOS 未验证
-- Wails 自定义事件在本机不通：控制台改用 loopback SSE 收请求流，日志与自检用轮询兜底
+- Windows 与 Linux 已验证：Windows 用 Wails v3 + WebView2，Linux 用 Wails v3 + GTK4 / WebKitGTK 6.0（需系统安装运行库）；macOS 未验证
+- Wails 自定义事件在 Windows WebView2 下不通：控制台改用 loopback SSE 收请求流，日志与自检用轮询兜底（Linux 同样走这条通道，行为一致）
 - 托盘已移除：关窗即退出并还原配置（无窗口常驻用 `helmx proxy`）
-- exe 的字符串版本信息在属性页仍为空（产品名称 / 说明）；数字版本 `0.3.0.0` 可读
+- Windows exe 的字符串版本信息在属性页仍为空（产品名称 / 说明）；数字版本 `0.3.0.0` 可读
 - 长会话下流式缓冲窗口（2048B / 400ms）是否合用，未做长跑验证
-- `wails3 task package`（NSIS 安装包）未在本轮重新验证
+- `wails3 task package` 未在本轮重新验证：Windows 为 NSIS，Linux 为 AppImage / deb / rpm
 
 ## 贡献
 
 ```bat
 go test ./internal/...            :: 10 个包，含管线 / 补救 / 代号表 / 配置往返
-cd frontend && npx vitest run     :: 29 项（组件 + 主题 + 实时流）
+cd frontend && npx vitest run     :: 31 项（组件 + 主题 + 实时流 + i18n）
 bin\helmx.exe verify              :: 9 项只读自检
 ```
 

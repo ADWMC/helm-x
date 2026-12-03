@@ -9,11 +9,13 @@
 // 信息顺序按重要性：代理状态 → 最近请求 → 次要指标。
 // 原版把四个等宽指标格放在最显眼位置，而运行时常有三个是空的。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo, isDesktop, type RequestRecord, type StatusView } from '@/api/backend'
 import { useVerdictStyle, type Verdict } from '@/composables/useVerdictStyle'
 import VerdictBadge from '@/components/VerdictBadge.vue'
 import { useRequestStream } from '@/composables/useRequestStream'
 
+const { t } = useI18n()
 const { styleOf } = useVerdictStyle()
 
 const status = ref<StatusView | null>(null)
@@ -64,25 +66,25 @@ const codex = computed(() => status.value?.codex)
 const running = computed(() => proxy.value?.running ?? false)
 
 const mainStatusText = computed(() => {
-  if (!proxy.value) return '加载中'
-  return proxy.value.running ? '运行中' : '已停止'
+  if (!proxy.value) return t('overview.status.loading')
+  return proxy.value.running ? t('overview.status.running') : t('overview.status.stopped')
 })
 
 // 首屏要回答的三个问题：配置在哪、有没有注入、codex 是否走本代理
 const hints = computed(() => {
   const c = codex.value
   if (!c || !c.found) {
-    return ['未找到 codex 配置。请先运行一次 codex，或设置 CODEX_HOME 环境变量。']
+    return [t('overview.hint.notFound')]
   }
   const out: string[] = []
   if (!c.injected) {
-    out.push(`配置未注入（缺少 ${c.missingKeys.join('、')}）。在「服务」页执行注入。`)
+    out.push(t('overview.hint.notInjected', { keys: c.missingKeys.join(t('common.listSep')) }))
   }
   if (proxy.value && !proxy.value.proxied) {
-    out.push('codex 尚未指向本代理。启动代理后会自动写入。')
+    out.push(t('overview.hint.notProxied'))
   }
   if (out.length === 0) {
-    out.push('一切就绪：codex 的请求会经过本代理并注入指令。')
+    out.push(t('overview.hint.ready'))
   }
   return out
 })
@@ -110,11 +112,11 @@ function fmtTime(ts: string): string {
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接，以下为占位数据。桌面窗口请在 helmx.exe 中打开。</span>
+    <span>{{ t('common.demoBanner') }}</span>
   </div>
 
   <div v-if="error" class="alert alert-error mb-4 py-2 text-[12px]">
-    <span>读取状态失败：{{ error }}</span>
+    <span>{{ t('overview.errorReading', { error }) }}</span>
   </div>
 
   <!-- 主状态条：一屏唯一说"代理在跑没有"的地方 -->
@@ -132,8 +134,8 @@ function fmtTime(ts: string): string {
         </span>
       </div>
       <div class="text-right font-mono text-[12px] text-base-content/60">
-        <div>上游 {{ proxy?.upstream || '—' }}</div>
-        <div v-if="proxy">已转发 {{ proxy.requests }} 次</div>
+        <div>{{ t('overview.upstream', { upstream: proxy?.upstream || '—' }) }}</div>
+        <div v-if="proxy">{{ t('overview.forwarded', { n: proxy.requests }) }}</div>
       </div>
     </div>
     <ul class="mt-3 space-y-1 border-t border-base-300 pt-3">
@@ -144,20 +146,20 @@ function fmtTime(ts: string): string {
   </section>
 
   <!-- 最近请求：真实数据优先于空指标 -->
-  <SectionCard title="最近请求" :meta="requests.length ? `最近 ${requests.length} 条` : ''">
+  <SectionCard :title="t('overview.recent')" :meta="requests.length ? t('overview.recentMeta', { n: requests.length }) : ''">
     <template #action>
-      <RouterLink to="/requests" class="btn btn-xs btn-ghost active:scale-[.97]">全部</RouterLink>
+      <RouterLink to="/requests" class="btn btn-xs btn-ghost active:scale-[.97]">{{ t('overview.all') }}</RouterLink>
     </template>
 
     <div v-if="requests.length" class="overflow-x-auto">
       <table class="table table-sm">
         <thead>
           <tr class="text-[12px]">
-            <th class="w-20">时间</th>
-            <th>路径</th>
-            <th class="w-28">大小</th>
-            <th class="w-28">判定</th>
-            <th class="w-20 text-right">耗时</th>
+            <th class="w-20">{{ t('overview.col.time') }}</th>
+            <th>{{ t('overview.col.path') }}</th>
+            <th class="w-28">{{ t('overview.col.size') }}</th>
+            <th class="w-28">{{ t('overview.col.verdict') }}</th>
+            <th class="w-20 text-right">{{ t('overview.col.duration') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -177,38 +179,35 @@ function fmtTime(ts: string): string {
     <!-- 空状态必须说下一步做什么 -->
     <SkeletonRows v-else-if="loading" :rows="4" :cols="5" />
     <p v-else class="text-[13px] text-base-content/60">
-      还没有请求经过代理。确认 codex 的 <code class="font-mono">base_url</code> 指向
-      <code class="font-mono">{{ proxy?.listen || '127.0.0.1:1800' }}/v1</code>
-      后，在 codex 里发一条消息。
+      {{ t('overview.emptyBefore') }} <code class="font-mono">base_url</code>
+      {{ t('overview.emptyMiddle') }}
+      <code class="font-mono">{{ proxy?.listen || '127.0.0.1:1800' }}/v1</code>{{ t('overview.emptyAfter') }}
     </p>
   </SectionCard>
 
   <!-- 次要指标：降级到下方，18px 而非原版的 24px -->
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
     <StatTile
-      label="codex 配置"
-      :value="codex?.injected ? '已注入' : codex?.found ? '未注入' : '未找到'"
-      :hint="codex?.found ? codex.configPath : '未找到 config.toml'"
+      :label="t('overview.stat.codexConfig')"
+      :value="codex?.injected ? t('overview.stat.injected') : codex?.found ? t('overview.stat.notInjected') : t('overview.stat.notFound')"
+      :hint="codex?.found ? codex.configPath : t('overview.stat.configHintMissing')"
       :tone="codex?.injected ? 'ok' : codex?.found ? 'bad' : 'default'"
     />
     <StatTile
-      label="激活 provider"
-      :value="codex?.provider || '未知'"
-      :hint="codex?.baseUrl || '配置里没有 base_url'"
+      :label="t('overview.stat.provider')"
+      :value="codex?.provider || t('overview.stat.unknown')"
+      :hint="codex?.baseUrl || t('overview.stat.baseUrlMissing')"
     />
     <StatTile
-      label="请求判定分布"
+      :label="t('overview.stat.verdictDist')"
       :value="proxy?.requests ? String(proxy.requests) : '0'"
       :hint="
         proxy?.byClass && Object.keys(proxy.byClass).length
           ? Object.entries(proxy.byClass)
               .map(([k, v]) => `${styleOf(k as Verdict).label} ${v}`)
               .join(' · ')
-          : '暂无请求'
+          : t('overview.stat.noRequests')
       "
     />
   </div>
 </template>
-
-
-

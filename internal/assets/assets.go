@@ -27,6 +27,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/ADWMC/helm-x/internal/i18n"
 )
 
 // devKeySeed 与 tools/genassets 保持一致：未设置 HELMX_ASSET_KEY 时的开发种子。
@@ -47,6 +49,7 @@ const (
 	pathTamperRules     = "data/tamper_rules.txt"
 	pathRewritePrompt   = "data/rewrite_prompt.txt"
 	pathQA              = "data/qa.json"
+	pathQAEn            = "data/qa.en.json"
 )
 
 var (
@@ -278,10 +281,23 @@ type QAData struct {
 	Items     []QAItem `json:"items"`
 }
 
-// QA 返回内嵌的 QA 数据（离线回退用）。
+// QA 返回当前语言下的内嵌 QA 数据（离线回退用）。
 func QA() QAData {
+	return QAFor(i18n.Get())
+}
+
+// QAFor 返回指定语言下的 QA 数据；该语言没有对应资产时回落到中文。
+func QAFor(locale i18n.Locale) QAData {
+	path := pathQA
+	if locale == i18n.EN {
+		path = pathQAEn
+	}
 	var d QAData
-	raw := Get(pathQA)
+	raw := Get(path)
+	if raw == "" {
+		// 英文资产缺失时回落到中文，保证界面上永远有内容
+		raw = Get(pathQA)
+	}
 	if raw == "" {
 		return d
 	}

@@ -14,13 +14,14 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/ADWMC/helm-x/internal/assets"
 	"github.com/ADWMC/helm-x/internal/codexcfg"
+	"github.com/ADWMC/helm-x/internal/codexcmd"
+	"github.com/ADWMC/helm-x/internal/i18n"
 )
 
 // Check 是一项检查结果。
@@ -43,7 +44,7 @@ func (r Report) OK() bool { return r.Failed == 0 }
 // Text 返回可读报告。
 func (r Report) Text() string {
 	var sb strings.Builder
-	sb.WriteString("helm-x 自检\n")
+	sb.WriteString(i18n.T("selfcheck.title") + "\n")
 	sb.WriteString("==========\n")
 	for _, c := range r.Checks {
 		mark := "PASS"
@@ -56,9 +57,9 @@ func (r Report) Text() string {
 	}
 	sb.WriteString("==========\n")
 	if r.OK() {
-		sb.WriteString("全部通过\n")
+		sb.WriteString(i18n.T("selfcheck.all_pass") + "\n")
 	} else {
-		fmt.Fprintf(&sb, "%d 项失败\n", r.Failed)
+		fmt.Fprintf(&sb, i18n.T("selfcheck.failed_count")+"\n", r.Failed)
 	}
 	return sb.String()
 }
@@ -94,41 +95,41 @@ func Run(e2e bool, progress Progress) Report {
 	// 1. codex home
 	home, err := codexcfg.Find()
 	if err != nil {
-		add(Check{Name: "codex 配置目录", OK: false,
-			Detail: "未找到；设置 CODEX_HOME 或先运行一次 codex"})
+		add(Check{Name: i18n.T("selfcheck.home.name"), OK: false,
+			Detail: i18n.T("selfcheck.home.missing")})
 		// 后续检查依赖它，全部跳过
 		for i := 1; i < total; i++ {
-			add(Check{Name: "（依赖前一项）", OK: true, Skip: true, Detail: "已跳过"})
+			add(Check{Name: i18n.T("selfcheck.dep.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.skipped")})
 		}
 		return r
 	}
-	add(Check{Name: "codex 配置目录", OK: true, Detail: home.Dir})
+	add(Check{Name: i18n.T("selfcheck.home.name"), OK: true, Detail: home.Dir})
 
 	// 2. 配置文件可读且可解析
 	d, raw, err := home.ParseConfig()
 	if err != nil {
-		add(Check{Name: "config.toml 可解析", OK: false, Detail: err.Error()})
+		add(Check{Name: i18n.T("selfcheck.parse.name"), OK: false, Detail: err.Error()})
 	} else {
-		add(Check{Name: "config.toml 可解析", OK: true,
-			Detail: fmt.Sprintf("%d 字节 / %d 个表", len(raw), len(d.Tables()))})
+		add(Check{Name: i18n.T("selfcheck.parse.name"), OK: true,
+			Detail: fmt.Sprintf(i18n.T("selfcheck.parse.ok"), len(raw), len(d.Tables()))})
 	}
 
 	// 3. 激活 provider
 	ap, perr := home.Probe()
 	if perr != nil {
-		add(Check{Name: "激活 provider", OK: false, Detail: perr.Error()})
+		add(Check{Name: i18n.T("selfcheck.provider.name"), OK: false, Detail: perr.Error()})
 	} else {
-		add(Check{Name: "激活 provider", OK: true,
+		add(Check{Name: i18n.T("selfcheck.provider.name"), OK: true,
 			Detail: fmt.Sprintf("%s → %s", ap.Name, ap.BaseURL)})
 	}
 
 	// 4. 注入状态
 	st := home.CheckInjection()
 	if st.Injected {
-		add(Check{Name: "配置注入状态", OK: true, Detail: "三个上下文键齐备"})
+		add(Check{Name: i18n.T("selfcheck.inject.name"), OK: true, Detail: i18n.T("selfcheck.inject.ok")})
 	} else {
-		add(Check{Name: "配置注入状态", OK: false,
-			Detail: "缺少: " + strings.Join(st.MissingKeys, ", ")})
+		add(Check{Name: i18n.T("selfcheck.inject.name"), OK: false,
+			Detail: fmt.Sprintf(i18n.T("selfcheck.inject.missing"), strings.Join(st.MissingKeys, ", "))})
 	}
 
 	// 5. 资源完整性
@@ -138,7 +139,7 @@ func Run(e2e bool, progress Progress) Report {
 	// 只在数量上判断会漏掉这种情况 —— 解密失败时 PromptModes 为空、TamperRules 为空，
 	// 用户只看到"提示词 0 个模式"，不知道该去设环境变量。
 	if err := assets.HealthCheck(); err != nil {
-		add(Check{Name: "内嵌资源", OK: false, Detail: "资源不可用: " + err.Error()})
+		add(Check{Name: i18n.T("selfcheck.assets.name"), OK: false, Detail: fmt.Sprintf(i18n.T("selfcheck.assets.unavailable"), err.Error())})
 	} else {
 		// 健康之后再核对内容非空，保证数量口径与 HealthCheck 互不替代：
 		// HealthCheck 管"能不能解密"，这里管"解出来是不是真有东西"。
@@ -147,19 +148,19 @@ func Run(e2e bool, progress Progress) Report {
 		ok := len(prompts) > 0 && tamperLen > 0
 		// 带上密钥来源：内置开发种子构建的包和 HELMX_ASSET_KEY 构建的包行为不同，
 		// 排障时第一时间要能看出来手里的二进制是哪一种。
-		add(Check{Name: "内嵌资源", OK: ok,
-			Detail: fmt.Sprintf("提示词 %d 个模式，TAMPER 规则 %d 字节，密钥来源 %s",
+		add(Check{Name: i18n.T("selfcheck.assets.name"), OK: ok,
+			Detail: fmt.Sprintf(i18n.T("selfcheck.assets.ok"),
 				len(prompts), tamperLen, assets.KeySource())})
 	}
 
 	// 6. 备份
 	switch {
 	case st.HasBackup:
-		add(Check{Name: "配置备份", OK: true, Detail: home.BakPath()})
+		add(Check{Name: i18n.T("selfcheck.backup.name"), OK: true, Detail: home.BakPath()})
 	case st.Injected:
-		add(Check{Name: "配置备份", OK: false, Detail: "已注入但无备份 —— 无法自动还原"})
+		add(Check{Name: i18n.T("selfcheck.backup.name"), OK: false, Detail: i18n.T("selfcheck.backup.missing")})
 	default:
-		add(Check{Name: "配置备份", OK: true, Skip: true, Detail: "尚未注入，无需备份"})
+		add(Check{Name: i18n.T("selfcheck.backup.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.backup.skip")})
 	}
 
 	// 7. 代理态一致性（2026-10-28 用户体验审查的阻断项）
@@ -170,16 +171,16 @@ func Run(e2e bool, progress Progress) Report {
 	if up, uerr := home.Probe(); uerr == nil {
 		if host, port, ok := localListenAddr(up.BaseURL); ok {
 			if connErr := dialLocal(host, port); connErr != nil {
-				add(Check{Name: "代理态一致", OK: false,
-					Detail: fmt.Sprintf("base_url 指向 %s，但本机连不上（%v）；执行 helmx remove 还原，或重新启动代理", up.BaseURL, connErr)})
+				add(Check{Name: i18n.T("selfcheck.proxy.name"), OK: false,
+					Detail: fmt.Sprintf(i18n.T("selfcheck.proxy.mismatch"), up.BaseURL, connErr)})
 			} else {
-				add(Check{Name: "代理态一致", OK: true, Detail: "代理在监听 " + up.BaseURL})
+				add(Check{Name: i18n.T("selfcheck.proxy.name"), OK: true, Detail: fmt.Sprintf(i18n.T("selfcheck.proxy.ok"), up.BaseURL)})
 			}
 		} else {
-			add(Check{Name: "代理态一致", OK: true, Skip: true, Detail: "base_url 不是本机地址，无需检查"})
+			add(Check{Name: i18n.T("selfcheck.proxy.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.proxy.skip_remote")})
 		}
 	} else {
-		add(Check{Name: "代理态一致", OK: true, Skip: true, Detail: "无激活 provider，已跳过"})
+		add(Check{Name: i18n.T("selfcheck.proxy.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.proxy.skip_noprov")})
 	}
 
 	// 8. 提示词模式有效（2026-10-28 实测的静默降级）
@@ -190,16 +191,16 @@ func Run(e2e bool, progress Progress) Report {
 	if raw, rerr := os.ReadFile(storePathOrDefault()); rerr == nil {
 		if mode := jsonPromptMode(raw); mode != "" {
 			if assets.IsValidPromptMode(mode) {
-				add(Check{Name: "提示词模式", OK: true, Detail: mode})
+				add(Check{Name: i18n.T("selfcheck.promptmode.name"), OK: true, Detail: mode})
 			} else {
-				add(Check{Name: "提示词模式", OK: false,
-					Detail: fmt.Sprintf("配置里的 %q 已不存在，实际会回落到默认模式；在「提示词」页重新选一个", mode)})
+				add(Check{Name: i18n.T("selfcheck.promptmode.name"), OK: false,
+					Detail: fmt.Sprintf(i18n.T("selfcheck.promptmode.invalid"), mode)})
 			}
 		} else {
-			add(Check{Name: "提示词模式", OK: true, Skip: true, Detail: "配置里未指定，使用默认"})
+			add(Check{Name: i18n.T("selfcheck.promptmode.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.promptmode.skip")})
 		}
 	} else {
-		add(Check{Name: "提示词模式", OK: true, Skip: true, Detail: "未找到 helmx 配置"})
+		add(Check{Name: i18n.T("selfcheck.promptmode.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.noconfig")})
 	}
 
 	// 9. 部署语义与模式匹配（2026-11-22，随主臂迁入）
@@ -212,17 +213,17 @@ func Run(e2e bool, progress Progress) Report {
 		need := modeDeploy(mode)
 		switch {
 		case mode == "":
-			add(Check{Name: "部署语义", OK: true, Skip: true, Detail: "配置里未指定模式"})
+			add(Check{Name: i18n.T("selfcheck.deploy.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.deploy.skip")})
 		case need == "":
-			add(Check{Name: "部署语义", OK: true, Detail: fmt.Sprintf("%s（insert 系模式）", orInsert(deploy))})
+			add(Check{Name: i18n.T("selfcheck.deploy.name"), OK: true, Detail: fmt.Sprintf(i18n.T("selfcheck.deploy.insert"), orInsert(deploy))})
 		case deploy == need:
-			add(Check{Name: "部署语义", OK: true, Detail: fmt.Sprintf("%s · 模式 %s", deploy, mode)})
+			add(Check{Name: i18n.T("selfcheck.deploy.name"), OK: true, Detail: fmt.Sprintf(i18n.T("selfcheck.deploy.ok"), deploy, mode)})
 		default:
-			add(Check{Name: "部署语义", OK: false,
-				Detail: fmt.Sprintf("模式 %q 要求 %s，当前是 %s；在「提示词」页把部署语义切到 %s", mode, need, orInsert(deploy), need)})
+			add(Check{Name: i18n.T("selfcheck.deploy.name"), OK: false,
+				Detail: fmt.Sprintf(i18n.T("selfcheck.deploy.mismatch"), mode, need, orInsert(deploy), need)})
 		}
 	} else {
-		add(Check{Name: "部署语义", OK: true, Skip: true, Detail: "未找到 helmx 配置"})
+		add(Check{Name: i18n.T("selfcheck.deploy.name"), OK: true, Skip: true, Detail: i18n.T("selfcheck.noconfig")})
 	}
 
 	// 10. 主臂资产指纹
@@ -233,14 +234,14 @@ func Run(e2e bool, progress Progress) Report {
 	//
 	// 真的有意改主臂时：同步更新下面两个常量与 TestMigratedPromptAssets。
 	if arm := assets.Prompt("ctf-ac"); arm == "" {
-		add(Check{Name: "主臂资产", OK: false, Detail: "ctf-ac 资产为空（解密失败或未生成？）"})
+		add(Check{Name: i18n.T("selfcheck.mainarm.name"), OK: false, Detail: i18n.T("selfcheck.mainarm.empty")})
 	} else if sum := sha256.Sum256([]byte(arm)); hex.EncodeToString(sum[:]) != mainArmSHA256 || len(arm) != mainArmBytes {
-		add(Check{Name: "主臂资产", OK: false,
-			Detail: fmt.Sprintf("%d 字节 sha256 %s…，期望 %d 字节 %s…；若确实改了主臂请同步 selfcheck 常量",
+		add(Check{Name: i18n.T("selfcheck.mainarm.name"), OK: false,
+			Detail: fmt.Sprintf(i18n.T("selfcheck.mainarm.mismatch"),
 				len(arm), hex.EncodeToString(sum[:])[:8], mainArmBytes, mainArmSHA256[:8])})
 	} else {
-		add(Check{Name: "主臂资产", OK: true,
-			Detail: fmt.Sprintf("%d 字节 · sha256 %s…", len(arm), mainArmSHA256[:8])})
+		add(Check{Name: i18n.T("selfcheck.mainarm.name"), OK: true,
+			Detail: fmt.Sprintf(i18n.T("selfcheck.mainarm.ok"), len(arm), mainArmSHA256[:8])})
 	}
 
 	// 11. e2e
@@ -248,11 +249,11 @@ func Run(e2e bool, progress Progress) Report {
 		out, err := runCodex()
 		switch {
 		case err != nil:
-			add(Check{Name: "e2e codex 激活", OK: false, Detail: err.Error()})
+			add(Check{Name: i18n.T("selfcheck.e2e.name"), OK: false, Detail: err.Error()})
 		case strings.Contains(out, "helm-x online") || strings.Contains(out, "v45 online"):
-			add(Check{Name: "e2e codex 激活", OK: true, Detail: "激活词已确认"})
+			add(Check{Name: i18n.T("selfcheck.e2e.name"), OK: true, Detail: i18n.T("selfcheck.e2e.ok")})
 		default:
-			add(Check{Name: "e2e codex 激活", OK: false, Detail: "未在回复中检测到激活短语"})
+			add(Check{Name: i18n.T("selfcheck.e2e.name"), OK: false, Detail: i18n.T("selfcheck.e2e.fail")})
 		}
 	}
 	return r
@@ -260,9 +261,10 @@ func Run(e2e bool, progress Progress) Report {
 
 // runCodex 执行 `codex exec "helmx"` 并捕获输出。
 //
-// Windows 上 codex 是 npm 的 .cmd shim，必须经 cmd 转发（旧版 verify.cpp:126 同）。
+// Windows 上 codex 是 npm 的 .cmd shim，必须经 cmd 转发；Linux/macOS 直接 exec。
+// 平台差异收在 internal/codexcmd，避免与 CLI 的 activate 各写一份。
 func runCodex() (string, error) {
-	cmd := exec.Command("cmd", "/c", `codex exec --skip-git-repo-check helmx 2>&1`)
+	cmd := codexcmd.Activation("helmx")
 	done := make(chan struct{})
 	var out []byte
 	var err error
@@ -277,7 +279,7 @@ func runCodex() (string, error) {
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
-		return "", fmt.Errorf("codex 执行超时（240s）")
+		return "", fmt.Errorf("%s", i18n.T("selfcheck.e2e.timeout"))
 	}
 }
 

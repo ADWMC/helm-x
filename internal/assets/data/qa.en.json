@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "updated_at": "2026-08-13",
+  "items": [
+    {
+      "question": "What if it says \"no helmx.config.json\"?",
+      "answer": "helmx.config.json is an optional config. When absent, built-in defaults are used; saving any setting once from any console page creates it at %APPDATA%\\helmx.config.json."
+    },
+    {
+      "question": "Why does it say \"config has no base_url\" after startup?",
+      "answer": "The current Codex provider has no usable base_url. Select a provider in Codex or CC Switch first, then restart helm-x."
+    },
+    {
+      "question": "Why is Codex's config.toml syntax broken?",
+      "answer": "Close any running old helm-x first, then restart with the latest version. The latest version uses atomic writes and validates the TOML so the URL does not get glued to the next section."
+    },
+    {
+      "question": "How do I configure Context Gardener?",
+      "answer": "Open the \"Context\" page in the WebUI, where you can set the enabled state, tool-output trim threshold, tool-output token cap, auto-compaction threshold, and computation scope."
+    },
+    {
+      "question": "Why does the log keep hitting /api/zxwn?",
+      "answer": "That is request logging produced by the old page's polling. The latest version quiets the polling endpoint; close the old process and run the new version."
+    }
+  ]
+}

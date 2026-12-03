@@ -8,7 +8,10 @@
 //   - 切走再回来还在（原来的 rows 是组件局部状态，切页即丢）；
 //   - 仍然是逐项出现，因为每 350ms 拉一次增量。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, isDemo, type VerifyProgress } from '@/api/backend'
+
+const { t } = useI18n()
 
 const rows = ref<VerifyProgress[]>([])
 const running = ref(false)
@@ -18,9 +21,9 @@ const errMsg = ref('')
 let timer: number | undefined
 
 const summary = computed(() => {
-  if (running.value) return `执行中… ${rows.value.length}/${total.value || '?'}`
+  if (running.value) return t('verify.metaRunning', { n: rows.value.length, total: total.value || '?' })
   if (!rows.value.length) return ''
-  return failed.value ? `${failed.value} 项未通过` : '全部通过'
+  return failed.value ? t('verify.metaFailed', { n: failed.value }) : t('verify.metaOk')
 })
 
 async function refresh() {
@@ -79,21 +82,21 @@ function mark(r: VerifyProgress): string {
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
   <div v-if="errMsg" class="alert alert-error mb-4 py-2 text-[12px]">
     <span>{{ errMsg }}</span>
   </div>
 
-  <SectionCard title="完整性自检" :meta="summary">
+  <SectionCard :title="t('verify.title')" :meta="summary">
     <template #action>
       <div class="flex gap-2">
         <button class="btn btn-sm btn-primary active:scale-[.97]" :disabled="running" @click="run(false)">
           <span v-if="running" class="loading loading-spinner loading-xs" />
-          运行自检
+          {{ t('verify.run') }}
         </button>
         <button class="btn btn-sm btn-outline active:scale-[.97]" :disabled="running" @click="run(true)">
-          e2e 验证
+          {{ t('verify.e2e') }}
         </button>
       </div>
     </template>
@@ -120,7 +123,7 @@ function mark(r: VerifyProgress): string {
       </div>
     </div>
 
-    <p v-else-if="running" class="text-[13px] text-base-content/70">正在执行自检…</p>
-    <p v-else class="text-[13px] text-base-content/70">e2e 会真实调用一次 codex，较慢。</p>
+    <p v-else-if="running" class="text-[13px] text-base-content/70">{{ t('verify.running') }}</p>
+    <p v-else class="text-[13px] text-base-content/70">{{ t('verify.e2eHint') }}</p>
   </SectionCard>
 </template>

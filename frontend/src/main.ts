@@ -5,6 +5,7 @@ import { router } from './router'
 import { registerGlobalComponents } from './components'
 import { detectBackend } from './api/backend'
 import { initTheme } from './composables/useTheme'
+import { i18n, initI18n } from './i18n'
 import './style.css'
 
 // 主题必须在首次渲染前落定：否则会先闪一下默认浅色再切深色。
@@ -28,8 +29,11 @@ async function bootstrap() {
     // 探测本身不应成为启动失败的原因
   }
 
+  // i18n 必须在挂载前装配；initI18n 落 html lang 并把语言同步给 Go 侧。
+  initI18n()
+
   const app = createApp(App)
-  app.use(createPinia()).use(router)
+  app.use(createPinia()).use(router).use(i18n)
   registerGlobalComponents(app)
   app.mount('#app')
 }

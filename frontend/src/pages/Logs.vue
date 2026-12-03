@@ -7,8 +7,11 @@
 //   · 每 2 秒拉一次尾部（页面可见时），仍保留事件作为加速通道；
 //   · 文案如实写"每 2 秒刷新"，不再承诺一个没验证过的机制。
 import { onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { api, events, isDemo, isDesktop } from '@/api/backend'
 import LogStream, { type LogLine } from '@/components/LogStream.vue'
+
+const { t } = useI18n()
 
 const lines = ref<LogLine[]>([])
 const logPath = ref('')
@@ -70,21 +73,21 @@ onUnmounted(() => {
 
 <template>
   <div v-if="isDemo" class="alert alert-warning mb-4 py-2 text-[12px]">
-    <span>浏览器预览模式：Go 后端未连接。</span>
+    <span>{{ t('common.demoBannerShort') }}</span>
   </div>
   <div v-if="errMsg" class="alert alert-error mb-4 py-2 text-[12px]">
     <span>{{ errMsg }}</span>
   </div>
 
-  <SectionCard title="代理日志" :meta="logPath || ''">
+  <SectionCard :title="t('logs.title')" :meta="logPath || ''">
     <template #action>
-      <button class="btn btn-xs btn-ghost active:scale-[.97]" @click="load">重新加载</button>
+      <button class="btn btn-xs btn-ghost active:scale-[.97]" @click="load">{{ t('logs.reload') }}</button>
     </template>
 
     <LogStream :lines="lines" :max="2000" />
 
     <p class="mt-3 text-[12px] text-base-content/70">
-      每 2 秒刷新一次尾部 500 行（页面不可见时暂停）。手动上滚会自动暂停跟随，暂停期间新记录不会丢失。
+      {{ t('logs.hint') }}
     </p>
   </SectionCard>
 </template>

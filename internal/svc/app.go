@@ -9,6 +9,7 @@ import (
 
 	"github.com/ADWMC/helm-x/internal/codexcfg"
 	"github.com/ADWMC/helm-x/internal/config"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"github.com/ADWMC/helm-x/internal/logging"
 	"github.com/ADWMC/helm-x/internal/runtime"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -56,8 +57,11 @@ func (a *App) showWindow() {
 
 // New 构造桌面应用（不启动）。
 func New(opts Options) (*App, error) {
+	// 语言：GUI 启动时先按环境变量落一个默认值；前端随后会调用 I18nService.Set
+	// 覆盖成用户在界面上选的语言。
+	i18n.Set(string(i18n.DetectFromEnv()))
 	if opts.WindowTitle == "" {
-		opts.WindowTitle = "helm-x 控制台"
+		opts.WindowTitle = i18n.T("app.title")
 	}
 
 	// 运行时：日志写到 codex home，与 CLI 共用同一份日志文件
@@ -79,7 +83,7 @@ func New(opts Options) (*App, error) {
 
 	app := application.New(application.Options{
 		Name:        "helm-x",
-		Description: "codex 本地映射层",
+		Description: i18n.T("app.description"),
 		Icon:        opts.Icon,
 		Assets: application.AssetOptions{
 			Handler: application.BundledAssetFileServer(assets),
@@ -92,7 +96,7 @@ func New(opts Options) (*App, error) {
 			// 第二次双击 exe = 把已有窗口提到前台（窗口开着时避免重复起进程）。
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
 				if a.rt != nil && a.rt.Logger != nil {
-					a.rt.Logger.Info("第二实例启动：唤回已有窗口")
+					a.rt.Logger.Info("%s", i18n.T("svc.app.second_instance"))
 				}
 				a.showWindow()
 			},
@@ -121,6 +125,7 @@ func New(opts Options) (*App, error) {
 	app.RegisterService(application.NewService(a.svc.Verify))
 	app.RegisterService(application.NewService(a.svc.Logs))
 	app.RegisterService(application.NewService(a.svc.QA))
+	app.RegisterService(application.NewService(a.svc.I18n))
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     opts.WindowTitle,
@@ -144,7 +149,7 @@ func New(opts Options) (*App, error) {
 func (a *App) Run() error {
 	// 自动启动代理：用户打开界面就是为了用它
 	if err := a.svc.Proxy.Start(); err != nil {
-		a.rt.Logger.Warn("自动启动代理失败: %v", err)
+		a.rt.Logger.Warn(i18n.T("svc.app.autostart_fail"), err)
 	}
 	return a.wails.Run()
 }
@@ -167,9 +172,9 @@ func (a *App) shutdown() {
 	}
 	if h, ok := a.rt.Home(); ok {
 		if done, err := h.RestoreProxy(); err != nil {
-			a.rt.Logger.Error("退出时还原 codex 配置失败: %v", err)
+			a.rt.Logger.Error(i18n.T("svc.app.shutdown_fail"), err)
 		} else if done {
-			a.rt.Logger.Info("退出时已还原 codex 配置")
+			a.rt.Logger.Info("%s", i18n.T("svc.app.shutdown_ok"))
 		}
 	}
 	a.rt.Close()

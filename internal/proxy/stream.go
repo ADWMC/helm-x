@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"io"
 	"net/http"
 	"strings"
@@ -216,7 +217,7 @@ func (e *Engine) pumpStream(ctx context.Context, w http.ResponseWriter, r *http.
 		// 内容已经转发出去，不能再补救（否则重复投递），但如实记为拒绝
 		rec.Class = ClassRefused
 		if rec.Note == "" {
-			rec.Note = "流式拒绝：已转发原文（INV-8 不删改）"
+			rec.Note = i18n.T("remedy.stream_refused")
 		}
 	default:
 		rec.Class = ClassHealthy
@@ -244,7 +245,7 @@ func (e *Engine) remedyStreaming(ctx context.Context, w http.ResponseWriter, r *
 		Complete: false,
 		rawBody:  append([]byte(nil), buffered...),
 		Text:     extractSSEText(buffered),
-		Reason:   "流式窗口内命中拒绝规则",
+		Reason:   i18n.T("reason.stream_window"),
 	}
 	userMsg, _ := view.LastUserMessage()
 	out := e.remedy(ctx, st, view, r.Header, remedyDeps{

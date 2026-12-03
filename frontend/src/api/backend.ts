@@ -292,6 +292,12 @@ export interface AppSettings {
   [key: string]: unknown
 }
 
+/** 语言信息（与 Go 侧 svc.I18nView 对应）。 */
+export interface I18nView {
+  locale: string
+  supported: string[]
+}
+
 export interface QAView {
   version: number
   updatedAt: string
@@ -305,7 +311,7 @@ const demoStatus: StatusView = {
   proxy: {
     running: false,
     listen: '127.0.0.1:1800',
-    upstream: '(演示模式)',
+    upstream: '(demo)',
     requests: 0,
     byClass: {},
     proxied: false,
@@ -347,11 +353,11 @@ export const api = {
   configPreview: (): Promise<ConfigDiff[]> =>
     demoGuard(() => Backend.ConfigService.Preview() as never, [] as never),
   configApply: (): Promise<ApplyResult> =>
-    demoGuard(() => Backend.ConfigService.Apply() as never, { ok: false, changed: [], message: '演示模式' } as never),
+    demoGuard(() => Backend.ConfigService.Apply() as never, { ok: false, changed: [], message: 'demo' } as never),
   configRemove: (): Promise<ApplyResult> =>
-    demoGuard(() => Backend.ConfigService.Remove() as never, { ok: false, changed: [], message: '演示模式' } as never),
+    demoGuard(() => Backend.ConfigService.Remove() as never, { ok: false, changed: [], message: 'demo' } as never),
   configRestoreProxy: (): Promise<ApplyResult> =>
-    demoGuard(() => Backend.ConfigService.RestoreProxy() as never, { ok: false, changed: [], message: '演示模式' } as never),
+    demoGuard(() => Backend.ConfigService.RestoreProxy() as never, { ok: false, changed: [], message: 'demo' } as never),
 
   // 提示词
   promptModes: (): Promise<PromptModeView[]> =>
@@ -403,9 +409,15 @@ export const api = {
     demoGuard(() => Backend.LogService.RecentRequests(limit) as never, [] as never),
   clearRequests: () => demoGuard(() => Backend.LogService.ClearRequests() as never, undefined as never),
 
+  // 语言（静态串在前端，动态串在 Go 侧；切换时把语言同步过去）
+  setLanguage: (locale: string): Promise<string> =>
+    demoGuard(() => Backend.I18nService.Set(locale) as never, locale as never),
+  getLanguage: (): Promise<I18nView> =>
+    demoGuard(() => Backend.I18nService.Get() as never, { locale: 'zh-CN', supported: ['zh-CN', 'en'] } as never),
+
   // QA
   qa: (): Promise<QAView> =>
-    demoGuard(() => Backend.QAService.List() as never, { version: 0, updatedAt: '', source: '演示', items: [] } as never),
+    demoGuard(() => Backend.QAService.List() as never, { version: 0, updatedAt: '', source: 'Demo', items: [] } as never),
 }
 
 /** 事件名，与 Go 侧 svc 常量一致。 */

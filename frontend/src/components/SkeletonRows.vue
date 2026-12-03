@@ -7,6 +7,10 @@
  * 原实现只有 loading-spinner 转圈 —— 转圈不传达"即将出现什么"，
  * 且页面高度会在数据到达时跳变。骨架屏保持布局形状，加载完不抖动。
  */
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+
 const props = withDefaults(
   defineProps<{
     /** 骨架行数 */
@@ -33,7 +37,7 @@ function colWidth(c: number): string {
 </script>
 
 <template>
-  <div class="animate-pulse space-y-2" role="status" aria-label="正在加载">
+  <div class="animate-pulse space-y-2" role="status" :aria-label="t('logStream.loading')">
     <div v-for="r in rows" :key="r" class="grid gap-3" :style="gridStyle">
       <div
         v-for="c in cols"

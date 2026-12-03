@@ -10,12 +10,14 @@
 // 启用态用「浅底 + 左侧指示条」而非实心高饱和绿（修 V6：
 // 原版实心绿与品牌色抢注意力）。
 import { RouterLink, useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { NAV_GROUPS } from '@/router/nav'
 import Icon from '@/components/Icon.vue'
 
 defineProps<{ open?: boolean }>()
 const emit = defineEmits<{ (e: 'navigate'): void }>()
 const route = useRoute()
+const { t } = useI18n()
 // 由 vite define 注入（来源 frontend/package.json）
 const APP_VERSION = __APP_VERSION__
 </script>
@@ -25,10 +27,10 @@ const APP_VERSION = __APP_VERSION__
     class="app-sidebar fixed inset-y-0 left-0 z-30 flex h-dvh w-[236px] flex-col transition-transform duration-200 md:sticky md:top-0 md:translate-x-0"
     :class="open ? 'translate-x-0 shadow-xl' : '-translate-x-full'"
   >
-    <nav class="flex-1 overflow-y-auto px-2.5 py-5" aria-label="主导航">
-      <template v-for="group in NAV_GROUPS" :key="group.label">
+    <nav class="flex-1 overflow-y-auto px-2.5 py-5" :aria-label="t('nav.mainNavigation')">
+      <template v-for="group in NAV_GROUPS" :key="group.labelKey">
         <div class="eyebrow px-2.5 pt-5 pb-1.5 first:pt-0">
-          {{ group.label }}
+          {{ t(group.labelKey) }}
         </div>
 
         <RouterLink
@@ -56,7 +58,7 @@ const APP_VERSION = __APP_VERSION__
             class="transition-colors"
             :class="route.path === item.path ? 'text-primary' : 'text-base-content/70 group-hover:text-base-content/70'"
           />
-          <span>{{ item.label }}</span>
+          <span>{{ t(item.labelKey) }}</span>
         </RouterLink>
       </template>
     </nav>

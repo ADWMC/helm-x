@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"io"
 	"net"
 	"strconv"
@@ -34,7 +35,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	if opts.restore {
 		if !hasHome {
-			fmt.Fprintln(stdout, "helmx: 未找到 codex 配置目录")
+			fmt.Fprintln(stdout, i18n.T("cli.proxy.no_home"))
 			return &ExitError{Code: 1}
 		}
 		done, rerr := home.RestoreProxy()
@@ -42,10 +43,10 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			return rerr
 		}
 		if !done {
-			fmt.Fprintln(stdout, "codex 配置本就未指向本地代理，无需还原")
+			fmt.Fprintln(stdout, i18n.T("cli.proxy.restore_noop"))
 			return nil
 		}
-		fmt.Fprintln(stdout, "codex 配置已还原")
+		fmt.Fprintln(stdout, i18n.T("cli.proxy.restored"))
 		return nil
 	}
 
@@ -53,14 +54,14 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	upstream := opts.upstream
 	if upstream == "" {
 		if !hasHome {
-			return &ExitError{Code: 2, Err: fmt.Errorf("未找到 codex 配置且未指定 --upstream")}
+			return &ExitError{Code: 2, Err: fmt.Errorf("%s", i18n.T("cli.proxy.need_home"))}
 		}
 		relay, rerr := home.RelayURL()
 		if rerr != nil || relay == "" {
-			return &ExitError{Code: 2, Err: fmt.Errorf("codex 配置里没有可用的 base_url，请用 --upstream 指定")}
+			return &ExitError{Code: 2, Err: fmt.Errorf("%s", i18n.T("cli.proxy.no_relay"))}
 		}
 		upstream = relay
-		fmt.Fprintf(stdout, "[helm-x] 自动读取上游: %s\n", relay)
+		fmt.Fprintf(stdout, i18n.T("cli.proxy.auto_upstream"), relay)
 	}
 
 	// 2. 先绑定端口 —— 失败时不动用户的 codex 配置
@@ -68,7 +69,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return &ExitError{Code: 2, Err: fmt.Errorf(
-			"端口 %s 不可用（可能已有 helm-x 在运行）：%w；codex 配置未被改动", addr, err)}
+			i18n.T("cli.proxy.port_busy"), addr, err)}
 	}
 
 	// 3. 把 codex 指向本代理
@@ -78,21 +79,21 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	proxyURL := "http://" + addr + "/v1"
 	applied := hasHome && !opts.dryRun && !opts.noApply
 	if hasHome && opts.dryRun {
-		fmt.Fprintln(stdout, "[helm-x] 干跑模式：不改写 codex 配置（base_url 保持原样）")
+		fmt.Fprint(stdout, i18n.T("cli.proxy.dryrun_note"))
 	} else if hasHome && opts.noApply {
-		fmt.Fprintln(stdout, "[helm-x] --no-apply：不改写 codex 配置（只起代理）")
+		fmt.Fprint(stdout, i18n.T("cli.proxy.noapply_note"))
 	} else if hasHome {
 		res, aerr := home.Apply(codexcfg.ApplyOptions{ProxyAddr: proxyURL})
 		if aerr != nil {
 			_ = ln.Close()
-			return fmt.Errorf("写入 codex 配置失败: %w", aerr)
+			return fmt.Errorf(i18n.T("cli.proxy.write_failed"), aerr)
 		}
 		if res.ProxyBak != "" {
-			fmt.Fprintf(stdout, "[helm-x] 已保存上游还原点: %s\n", res.ProxyBak)
+			fmt.Fprintf(stdout, i18n.T("cli.proxy.saved_point"), res.ProxyBak)
 		}
-		fmt.Fprintf(stdout, "[helm-x] codex 配置: %s → %s\n", res.Provider, proxyURL)
+		fmt.Fprintf(stdout, i18n.T("cli.proxy.config_set"), res.Provider, proxyURL)
 	} else {
-		fmt.Fprintln(stdout, "[helm-x] 警告: 未找到 codex 配置，仅启动代理")
+		fmt.Fprint(stdout, i18n.T("cli.proxy.no_home_warn"))
 	}
 
 	// 重试策略：只要用户显式敲了相关 flag，就以 flag 为准（不被配置文件覆盖）。
@@ -133,7 +134,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 
 	select {
 	case <-ctx.Done():
-		fmt.Fprintln(stdout, "\n[helm-x] 正在停止…")
+		fmt.Fprintln(stdout, i18n.T("cli.proxy.stopping"))
 	case err := <-errCh:
 		if applied {
 			restoreHome(rt, stdout)
@@ -149,7 +150,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if applied {
 		restoreHome(rt, stdout)
 	}
-	fmt.Fprintln(stdout, "[helm-x] 已停止")
+	fmt.Fprintln(stdout, i18n.T("cli.proxy.stopped"))
 	return nil
 }
 
@@ -165,37 +166,37 @@ func restoreHome(rt *runtime.Runtime, stdout io.Writer) {
 	done, err := home.RestoreProxy()
 	switch {
 	case err != nil:
-		fmt.Fprintf(stdout, "[helm-x] 警告: 还原 codex 配置失败: %v\n", err)
-		fmt.Fprintln(stdout, "[helm-x] 可手动执行: helmx proxy --restore")
+		fmt.Fprintf(stdout, i18n.T("cli.proxy.restore_failed"), err)
+		fmt.Fprintln(stdout, i18n.T("cli.proxy.restore_hint"))
 	case done:
-		fmt.Fprintln(stdout, "[helm-x] codex 配置已还原")
+		fmt.Fprintln(stdout, i18n.T("cli.proxy.restored"))
 	}
 }
 
 func printProxyBanner(w io.Writer, e *proxy.Engine, o proxyArgs) {
-	retry := "已禁用"
+	retry := i18n.T("cli.proxy.retry_off")
 	if o.retry.Enabled {
 		if o.retry.MaxRetries == 0 {
-			retry = fmt.Sprintf("无限次，间隔 %ds", o.retry.DelaySeconds)
+			retry = fmt.Sprintf(i18n.T("cli.proxy.retry_inf"), o.retry.DelaySeconds)
 		} else {
-			retry = fmt.Sprintf("额外 %d 次，间隔 %ds", o.retry.MaxRetries, o.retry.DelaySeconds)
+			retry = fmt.Sprintf(i18n.T("cli.proxy.retry_n"), o.retry.MaxRetries, o.retry.DelaySeconds)
 		}
 	}
 	fmt.Fprint(w, "==============================================\n")
-	fmt.Fprintf(w, "  helm-x 代理\n")
-	fmt.Fprintf(w, "  监听    : %s\n", e.Addr())
-	fmt.Fprintf(w, "  上游    : %s\n", e.UpstreamURL())
-	fmt.Fprintf(w, "  重试    : %s\n", retry)
-	mode := "注入 ON · TAMPER ON"
+	fmt.Fprint(w, i18n.T("cli.proxy.banner_title")+"\n")
+	fmt.Fprintf(w, i18n.T("cli.proxy.banner_listen"), e.Addr())
+	fmt.Fprintf(w, i18n.T("cli.proxy.banner_upstream"), e.UpstreamURL())
+	fmt.Fprintf(w, i18n.T("cli.proxy.banner_retry"), retry)
+	mode := i18n.T("cli.proxy.mode_normal")
 	if o.passthrough {
-		mode = "透传模式（不做任何转换）"
+		mode = i18n.T("cli.proxy.mode_passthru")
 	} else if o.dryRun {
-		mode = "干跑模式（不发上游）"
+		mode = i18n.T("cli.proxy.mode_dryrun")
 	} else if o.noApply {
-		mode = "注入 ON · 不改 codex 配置（--no-apply）"
+		mode = i18n.T("cli.proxy.mode_noapply")
 	}
-	fmt.Fprintf(w, "  模式    : %s\n", mode)
-	fmt.Fprint(w, "  按 Ctrl+C 停止\n")
+	fmt.Fprintf(w, i18n.T("cli.proxy.banner_mode"), mode)
+	fmt.Fprint(w, i18n.T("cli.proxy.banner_ctrlc"))
 	fmt.Fprint(w, "==============================================\n")
 }
 
@@ -232,7 +233,7 @@ func parseProxyArgs(args []string) (proxyArgs, error) {
 			}
 			p, err := strconv.Atoi(v)
 			if err != nil || p <= 0 || p > 65535 {
-				return o, fmt.Errorf("--listen 需要 1-65535 的端口")
+				return o, fmt.Errorf("%s", i18n.T("cli.proxy.bad_listen"))
 			}
 			o.listen = p
 		case "--upstream":
@@ -248,7 +249,7 @@ func parseProxyArgs(args []string) (proxyArgs, error) {
 			}
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 0 {
-				return o, fmt.Errorf("--max-retries 需要非负整数")
+				return o, fmt.Errorf("%s", i18n.T("cli.proxy.bad_max"))
 			}
 			sawMax = true
 			o.maxSet = true
@@ -261,7 +262,7 @@ func parseProxyArgs(args []string) (proxyArgs, error) {
 			}
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 {
-				return o, fmt.Errorf("--retry-delay 需要正整数")
+				return o, fmt.Errorf("%s", i18n.T("cli.proxy.bad_delay"))
 			}
 			o.delaySet = true
 			o.retry.DelaySeconds = n
@@ -278,21 +279,21 @@ func parseProxyArgs(args []string) (proxyArgs, error) {
 		case "--restore":
 			o.restore = true
 		case "--help", "-h":
-			return o, fmt.Errorf("见 helmx help")
+			return o, fmt.Errorf("%s", i18n.T("cli.proxy.help_hint"))
 		default:
-			return o, fmt.Errorf("未知选项 %q", a)
+			return o, fmt.Errorf(i18n.T("cli.unknown_option"), a)
 		}
 	}
 
 	if sawMax && sawNoRetry {
-		return o, fmt.Errorf("--max-retries 与 --no-retry 不能同时使用")
+		return o, fmt.Errorf("%s", i18n.T("cli.proxy.conflict_retry"))
 	}
 	return o, nil
 }
 
 func nextArg(args []string, i *int, name string) (string, error) {
 	if *i+1 >= len(args) {
-		return "", fmt.Errorf("%s 缺少参数值", name)
+		return "", fmt.Errorf(i18n.T("cli.missing_value"), name)
 	}
 	*i++
 	return args[*i], nil

@@ -1,5 +1,27 @@
 # 变更记录
 
+## 未发布 — Linux 支持
+
+### 桌面端与 CLI 支持 Linux（Wails v3 + GTK4 / WebKitGTK 6.0）
+- **构建**：根 `Taskfile.yml` 增加 `linux: ./build/linux/Taskfile.yml`，`wails3 task build` 在 Linux 走原生 cgo 构建；新增 `scripts/build.sh`（依赖检查 → 前端构建 → 有 `wails3` 时生成绑定 → `CGO_ENABLED=1 go build -tags production` → `bin/helmx`）。
+- **跨平台命令**：新增 `internal/codexcmd`。Windows 仍经 `cmd /c` 调 npm 的 `.cmd` shim；Linux/macOS 直接 `exec codex`。`selfcheck` 的 e2e 与 CLI `activate` 共用，避免两处平台分支漂移。
+- **系统集成**：`internal/svc/openpath.go` 按平台用 `explorer` / `open` / `xdg-open` 打开捕获目录；CLI 的 `openBrowser` 已支持 `xdg-open`。
+- **路径**：应用设置与观测目录改走 `os.UserConfigDir()`（Linux `~/.config/helmx.config.json`、观测数据 `~/.config/helmx/{capture,records}`；Windows 仍为 `%APPDATA%`）。
+- **验证（Debian 13 / GTK 4.18.6 / WebKitGTK 2.54.3 / Go 1.26.7）**：`go test ./internal/...` 全绿（含此前在 Linux 无法编译的 `internal/svc`）；`go vet` 通过；`scripts/build.sh` 与 `wails3 task build` 均产出 `bin/helmx` ELF，且 `go.mod`/`go.sum` 无漂移；Xvfb 下桌面窗口真实启动、加载页面并截图确认渲染；`helmx verify`、`helmx proxy --dry-run`、`helmx ui`（中/英）实跑通过。
+- **文档**：README（中/英）平台徽章、快速开始、构建、路径表、已知限制与目录结构更新。
+
+## 未发布 — 国际化（中 / 英）
+
+### 界面与后端文案全面双语化
+- **前端**：接入 `vue-i18n`，新增 `frontend/src/i18n/`（`zh-CN.ts` / `en.ts`，结构由 `typeof` 双向锁定）。9 个页面、全部组件、导航与判定文案均改为 `t(...)`；顶栏新增语言切换（记忆到 `localStorage`，默认跟随浏览器语言，回落中文）。
+- **后端**：新增 `internal/i18n`（无依赖的进程级文案层，含 `Normalize` / `T` / `DetectFromEnv` 与中英两套扁平表，`TestKeyParity` 锁死 key 对齐）。自检项名称/详情、CLI 全部帮助与输出、提示词模式名称/描述/适配模型、判定原因与补救备注、服务消息与错误、降级浏览器控制台均走 i18n。
+- **动态文案联动**：新增 `I18nService`（`Get`/`Set`）。前端切换语言时调用 `SetLanguage` 同步 Go 侧，并重挂当前页，让后端下发的提示词/QA/自检数据按新语言重新拉取。
+- **CLI**：新增全局 `--lang zh|en`（优先于 `HELMX_LANG` / `LC_ALL` / `LANG`，默认中文）。`helmx verify` / `apply` / `proxy` 等输出随语言切换。
+- **QA 双语资产**：新增 `internal/assets/data/qa.en.json` 并纳入 `tools/genassets`；`assets.QAFor(locale)` 按语言取用（缺失回落中文），重跑 `go generate ./internal/assets` 更新 `data_gen.go`。
+- **未翻译项（有意）**：注入用的提示词正文、TAMPER 拒绝规则属于工具载荷/检测数据，翻译会改变行为，保持原样；深层运行时诊断日志沿用以运维语言输出，不属于界面文案。
+- **面向用户的文档双语化**：新增 `README.en.md`（完整英文 README）与 `docs/TRANSFORMS.en.md`（破甲/改写说明英文版）；中英两版顶部互加语言切换。README 的英文版链接指向英文说明，中文版保持原链接。
+- 测试：`go test`（新增 `internal/i18n`、CLI 语言、双语 QA）、`vitest` 31 项（新增 i18n key 完整性与一致性校验）、`vue-tsc` 全绿；Windows 交叉编译通过。
+
 ## v0.3.0 — 2026-11-22
 
 ### 修复：代号表会把技术标识符切断 + 「槽位」看不懂

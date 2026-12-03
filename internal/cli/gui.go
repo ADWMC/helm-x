@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"os/exec"
 	"runtime"
 )
@@ -26,8 +27,8 @@ func openBrowser(url string) {
 // 需要 `wails3 build` 才能产出带窗口的二进制。
 // 直接 `go run .` 时回退到浏览器控制台，保证任何构建方式下都有可用界面。
 func RunGUI() error {
-	fmt.Println("helm-x: 未以 Wails 方式构建，回退到浏览器控制台")
-	fmt.Println("       如需桌面窗口，请使用 wails3 dev / wails3 build")
+	fmt.Println(i18n.T("cli.ui.not_wails"))
+	fmt.Println(i18n.T("cli.ui.build_hint"))
 
 	ctx, cancel := SignalContext()
 	defer cancel()
