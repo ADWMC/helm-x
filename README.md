@@ -256,7 +256,7 @@ docs/                   设计、方案、截图、破甲说明
 - Windows 与 Linux 已验证：Windows 用 Wails v3 + WebView2，Linux 用 Wails v3 + GTK4 / WebKitGTK 6.0（需系统安装运行库）；macOS 未验证
 - Wails 自定义事件在 Windows WebView2 下不通：控制台改用 loopback SSE 收请求流，日志与自检用轮询兜底（Linux 同样走这条通道，行为一致）
 - 托盘已移除：关窗即退出并还原配置（无窗口常驻用 `helmx proxy`）
-- Windows exe 的字符串版本信息在属性页仍为空（产品名称 / 说明）；数字版本 `0.3.0.0` 可读
+- Windows exe 的字符串版本信息在属性页仍为空（产品名称 / 说明）；数字版本 `0.4.0.0` 可读
 - 长会话下流式缓冲窗口（2048B / 400ms）是否合用，未做长跑验证
 - `wails3 task package` 未在本轮重新验证：Windows 为 NSIS，Linux 为 AppImage / deb / rpm
 

@@ -1,8 +1,20 @@
 # 变更记录
 
-## 未发布 — Linux 支持
+## v0.4.0 — 2026-12-05
 
-### 桌面端与 CLI 支持 Linux（Wails v3 + GTK4 / WebKitGTK 6.0）
+### 修复：流式请求被客户端正常断开误判为上游失败（#9）
+- 读流时识别 `context.Canceled` / `DeadlineExceeded`：已收到 `response.completed` / `[DONE]` 后断开记 `Healthy`；中途断开新增判定类 `ClientGone`，不再记 `UpstreamFailed`。
+- 写客户端失败归 `ClientGone`，note 文案方向纠正；顺带修复窗口到期时“先 flush 再 append”丢块的 bug。
+- 透传路径（请求体不可解析 / passthrough）遇到非 2xx 不再记 `Healthy`，按状态码记 `UpstreamFailed`。
+- 判定分类增至 8 类（前端 `Verdict`、形状/颜色、i18n、README 同步）；新增 3 个回归用例。
+
+### 修复：上游在本机端口时首次启动必失败（#8）
+- 新增 `IsLocalProxyOn(port)` / `PortOf` / `RelayURLFor(port)` / `RestoreProxyOn(port)`，按监听端口区分「本机网关」与「代理自身」。
+- `Apply` 在覆盖本机网关（如 `127.0.0.1:3425`）前保存还原点；GUI `Start` 使用 `RelayURLFor` 并补自愈分支。
+- GUI 状态探测监听端口：CLI 起的代理显示「运行中（外部进程）」，并提示不要在此窗口停止。
+- 新增端口矩阵、网关自愈、Apply 快照等回归用例；Linux 实机验证本机网关转发。
+
+### Linux 支持
 - **构建**：根 `Taskfile.yml` 增加 `linux: ./build/linux/Taskfile.yml`，`wails3 task build` 在 Linux 走原生 cgo 构建；新增 `scripts/build.sh`（依赖检查 → 前端构建 → 有 `wails3` 时生成绑定 → `CGO_ENABLED=1 go build -tags production` → `bin/helmx`）。
 - **跨平台命令**：新增 `internal/codexcmd`。Windows 仍经 `cmd /c` 调 npm 的 `.cmd` shim；Linux/macOS 直接 `exec codex`。`selfcheck` 的 e2e 与 CLI `activate` 共用，避免两处平台分支漂移。
 - **系统集成**：`internal/svc/openpath.go` 按平台用 `explorer` / `open` / `xdg-open` 打开捕获目录；CLI 的 `openBrowser` 已支持 `xdg-open`。
@@ -10,9 +22,7 @@
 - **验证（Debian 13 / GTK 4.18.6 / WebKitGTK 2.54.3 / Go 1.26.7）**：`go test ./internal/...` 全绿（含此前在 Linux 无法编译的 `internal/svc`）；`go vet` 通过；`scripts/build.sh` 与 `wails3 task build` 均产出 `bin/helmx` ELF，且 `go.mod`/`go.sum` 无漂移；Xvfb 下桌面窗口真实启动、加载页面并截图确认渲染；`helmx verify`、`helmx proxy --dry-run`、`helmx ui`（中/英）实跑通过。
 - **文档**：README（中/英）平台徽章、快速开始、构建、路径表、已知限制与目录结构更新。
 
-## 未发布 — 国际化（中 / 英）
-
-### 界面与后端文案全面双语化
+### 国际化
 - **前端**：接入 `vue-i18n`，新增 `frontend/src/i18n/`（`zh-CN.ts` / `en.ts`，结构由 `typeof` 双向锁定）。9 个页面、全部组件、导航与判定文案均改为 `t(...)`；顶栏新增语言切换（记忆到 `localStorage`，默认跟随浏览器语言，回落中文）。
 - **后端**：新增 `internal/i18n`（无依赖的进程级文案层，含 `Normalize` / `T` / `DetectFromEnv` 与中英两套扁平表，`TestKeyParity` 锁死 key 对齐）。自检项名称/详情、CLI 全部帮助与输出、提示词模式名称/描述/适配模型、判定原因与补救备注、服务消息与错误、降级浏览器控制台均走 i18n。
 - **动态文案联动**：新增 `I18nService`（`Get`/`Set`）。前端切换语言时调用 `SetLanguage` 同步 Go 侧，并重挂当前页，让后端下发的提示词/QA/自检数据按新语言重新拉取。

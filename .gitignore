@@ -67,3 +67,6 @@ helmd-cases/
 
 # 生成的 Linux .desktop（由 wails3 generate .desktop 产出）
 build/linux/*.desktop
+
+# 发布产物（本地构建，不入库）
+dist-release/

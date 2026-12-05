@@ -258,7 +258,7 @@ docs/                   design, plans, screenshots, transform guide
 - Windows and Linux verified: Wails v3 + WebView2 on Windows, Wails v3 + GTK4 / WebKitGTK 6.0 on Linux (system runtime libraries required); macOS untested
 - Wails custom events do not arrive under Windows WebView2: the console uses loopback SSE for the request stream; logs and self-check fall back to polling (Linux uses the same channel, so behavior is consistent)
 - Tray removed: closing the window exits and restores config (use `helmx proxy` for headless residency)
-- The Windows exe's string version info is still empty on the Properties page (product name / description); the numeric version `0.3.0.0` is readable
+- The Windows exe's string version info is still empty on the Properties page (product name / description); the numeric version `0.4.0.0` is readable
 - Whether the streaming buffer window (2048B / 400ms) suits long sessions has not been validated in long runs
 - `wails3 task package` was not re-verified this round: NSIS on Windows, AppImage / deb / rpm on Linux
 - Deep runtime diagnostic logs remain in the operational language and are not part of the UI text layer; the prompt payload and TAMPER rules are intentionally not translated (translation would change behavior)
