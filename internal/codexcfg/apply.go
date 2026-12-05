@@ -73,10 +73,15 @@ func (h Home) Apply(opts ApplyOptions) (ApplyResult, error) {
 		res.OldBaseURL = probe.BaseURL
 	}
 
-	// 切 base_url 之前先存还原点（仅当当前不是代理态）
+	// 切 base_url 之前先存还原点（仅当当前不是「本代理自身」）。
+	//
+	// issue #8：旧判据 IsLocalProxy 只看字符串，把 127.0.0.1:3425 这类本机网关
+	// 也当成代理态而跳过快照，随后把 base_url 覆盖成 1800 → 原始上游丢失。
+	// 这里按目标代理端口判断：端口不同即视为真实上游，必须先存还原点。
 	if opts.ProxyAddr != "" && perr == nil {
-		if probe.IsLocalProxy() {
-			res.Warnings = append(res.Warnings, "base_url 已指向本地，跳过还原点更新")
+		proxyPort, _ := PortOf(opts.ProxyAddr)
+		if probe.IsLocalProxyOn(proxyPort) {
+			res.Warnings = append(res.Warnings, "base_url 已指向本代理，跳过还原点更新")
 		} else {
 			if err := h.SnapshotProxyBak(); err != nil {
 				return res, fmt.Errorf("保存 base_url 还原点失败: %w", err)
@@ -191,13 +196,17 @@ func (h Home) Remove(opts RemoveOptions) (RemoveResult, error) {
 // RestoreProxy 只还原 base_url（保留注入），供代理退出时调用。
 //
 // 与 remove 的区别：不动完整备份，只把 base_url 换回原来的上游。
-func (h Home) RestoreProxy() (bool, error) {
+func (h Home) RestoreProxy() (bool, error) { return h.RestoreProxyOn(0) }
+
+// RestoreProxyOn 只把 base_url 从「本代理」还回上游；listenPort <= 0 时退回
+// 「任意本地地址都算代理态」的旧语义。这样本机网关（端口不同）不会被误还原。
+func (h Home) RestoreProxyOn(listenPort int) (bool, error) {
 	probe, err := h.Probe()
 	if err != nil {
 		return false, err
 	}
-	if !probe.IsLocalProxy() {
-		return false, nil // 本来就不指向本地，无事可做
+	if !probe.IsLocalProxyOn(listenPort) {
+		return false, nil // 本来就不指向本代理，无事可做
 	}
 	if !h.HasProxyBackup() {
 		return false, fmt.Errorf("%w: 无法确定原始上游地址", ErrNoProxyBackup)

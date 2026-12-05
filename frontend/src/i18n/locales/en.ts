@@ -63,6 +63,7 @@ const en: typeof zhCN = {
     UpstreamFailed: { label: 'Upstream failed', desc: 'No valid response obtained; retried' },
     Malformed: { label: 'Unparsed', desc: 'Response shape not recognized; passed through as-is' },
     Unresolved: { label: 'Unresolved', desc: 'All three remedy levels failed; model output returned as-is' },
+    ClientGone: { label: 'Client gone', desc: 'Client disconnected before the stream completed; not an upstream failure' },
   },
   action: {
     none: '—',
@@ -160,7 +161,10 @@ const en: typeof zhCN = {
     startProxy: 'Start proxy',
     stopProxy: 'Stop proxy',
     running: 'Running',
+    runningExternal: 'Running (external process)',
     stopped: 'Stopped',
+    externalHint: 'The proxy was started by another process (e.g. the CLI); this window cannot stop it. Press Ctrl+C in that terminal.',
+
     proxyHint: 'Rewrites codex’s base_url on start, restores it on stop.',
     watchTitle: 'Self-healing daemon',
     startWatch: 'Start daemon',

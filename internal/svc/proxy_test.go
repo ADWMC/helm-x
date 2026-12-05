@@ -75,9 +75,12 @@ func newTestServices(t *testing.T, home codexcfg.Home) *Services {
 // 若确实是本地地址且无还原点，给出可执行的处置说明而不是一句"无法确定"。
 func TestStartRejectsLocalBaseURLWithoutBackup(t *testing.T) {
 	dir := t.TempDir()
-	// 配置指向本地代理，且没有还原点 —— 原始上游无从得知
-	home := writeConfig(t, dir, "http://127.0.0.1:1800/v1")
-	s := newTestServices(t, home)
+	s := newTestServices(t, codexcfg.Home{Dir: dir})
+	// 指向「本代理自己的监听端口」（freePort 选出来的那个），且没有还原点。
+	// 不能用写死的 1800：测试的监听端口是随机的，1800 在 issue #8 的语义下
+	// 属于「端口不同的本机网关」，会被正确地当成上游。
+	home := writeConfig(t, dir, "http://"+s.rt.Store.ListenAddress()+"/v1")
+	s.rt.SetHome(home)
 
 	err := s.Proxy.Start()
 	if err == nil {
@@ -86,10 +89,39 @@ func TestStartRejectsLocalBaseURLWithoutBackup(t *testing.T) {
 
 	msg := err.Error()
 	// 错误信息必须可执行：说明原因 + 给出两条出路
-	for _, want := range []string{"127.0.0.1:1800", "移除注入并还原", "config.toml"} {
+	for _, want := range []string{s.rt.Store.ListenAddress(), "移除注入并还原", "config.toml"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("错误信息缺少可执行指引 %q，实得：\n%s", want, msg)
 		}
+	}
+}
+
+// ★ issue #8：本机网关（127.0.0.1:3425）与代理自身（随机端口）端口不同，
+// 必须直接作为上游，并把它存成新的还原点，而不是判成「本地代理」拒绝启动。
+func TestStartAcceptsLocalGatewayOnDifferentPort(t *testing.T) {
+	dir := t.TempDir()
+	const gateway = "http://127.0.0.1:3425/v1"
+	home := writeConfig(t, dir, gateway)
+	s := newTestServices(t, home)
+
+	if err := s.Proxy.Start(); err != nil {
+		t.Fatalf("端口不同的本机网关应能作为上游启动: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Proxy.Stop() })
+
+	if !waitRunning(t, s, 3*time.Second) {
+		t.Fatal("启动后 3 秒内仍未进入运行状态")
+	}
+	st, err := s.Proxy.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Proxy.Upstream != gateway {
+		t.Errorf("上游 = %q, want %q", st.Proxy.Upstream, gateway)
+	}
+	// Apply 必须在覆盖 base_url 前把本机网关存成还原点
+	if !home.HasProxyBackup() {
+		t.Error("覆盖本机网关前应生成 base_url 还原点")
 	}
 }
 

@@ -171,7 +171,8 @@ func (a *App) shutdown() {
 		_ = e.Stop()
 	}
 	if h, ok := a.rt.Home(); ok {
-		if done, err := h.RestoreProxy(); err != nil {
+		port, _ := listenPortOf(a.rt.Store.ListenAddress())
+		if done, err := h.RestoreProxyOn(port); err != nil {
 			a.rt.Logger.Error(i18n.T("svc.app.shutdown_fail"), err)
 		} else if done {
 			a.rt.Logger.Info("%s", i18n.T("svc.app.shutdown_ok"))

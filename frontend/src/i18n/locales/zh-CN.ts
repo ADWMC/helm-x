@@ -62,6 +62,7 @@ export default {
     UpstreamFailed: { label: '上游失败', desc: '未拿到有效响应，已重试' },
     Malformed: { label: '无法解析', desc: '响应形态不认识，原样透传' },
     Unresolved: { label: '未补救', desc: '三级补救均失败，已原样返回模型输出' },
+    ClientGone: { label: '客户端断开', desc: '客户端在流收尾前主动断开；不是上游故障' },
   },
   action: {
     none: '—',
@@ -159,7 +160,10 @@ export default {
     startProxy: '启动代理',
     stopProxy: '停止代理',
     running: '运行中',
+    runningExternal: '运行中（外部进程）',
     stopped: '已停止',
+    externalHint: '代理由其他进程（例如 CLI）启动，此窗口无法停止。请在启动它的终端按 Ctrl+C。',
+
     proxyHint: '启动时改写 codex 的 base_url，停止时还原。',
     watchTitle: '自愈守护',
     startWatch: '启动守护',

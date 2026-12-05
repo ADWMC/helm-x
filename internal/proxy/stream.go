@@ -136,6 +136,8 @@ func (e *Engine) pumpStream(ctx context.Context, w http.ResponseWriter, r *http.
 	}
 
 	buf := make([]byte, 32<<10)
+	sawDone := false
+	clientGone := false
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
@@ -147,55 +149,68 @@ func (e *Engine) pumpStream(ctx context.Context, w http.ResponseWriter, r *http.
 					flusher.Flush()
 				}
 				if werr != nil {
-					rec.Class = ClassUpstreamFailed
-					rec.Note = "写客户端失败: " + werr.Error()
+					// 写不进去是客户端侧的事（断开/取消），不是上游故障。
+					rec.Class = ClassClientGone
+					rec.Note = i18n.T("remedy.client_write_failed", werr.Error())
 					return
 				}
 			} else {
-				// 窗口到期或缓冲够大：先提交，再处理这一块
-				if len(buffered) >= windowBytes || time.Now().After(deadline) {
-					if err := flushBuffered(); err != nil {
-						rec.Class = ClassUpstreamFailed
-						rec.Note = "写客户端失败: " + err.Error()
-						return
-					}
-				}
 				buffered = append(buffered, chunk...)
-				// 判定与转发是两件事：
-				//   - 解析/累计正文一直做，用于如实记录"这条流是拒绝"
-				//   - 补救只在**尚未提交**、且拒绝出现在窗口内的文字上时做 ——
-				//     一旦内容已经写给客户端，再补救就是重复投递
-				if canTransform && view != nil {
-					for _, ev := range parser.Feed(chunk) {
-						acc.WriteString(deltaText(ev))
-						collectUpstreamEvent(rec, ev)
-					}
-					if !sawRefusal {
-						if tm := e.tamper(); tm != nil && tm.IsRefusal(acc.String()) {
-							sawRefusal = true
-							if !committed && acc.Len() <= windowBytes {
-								// 丢弃缓冲、走补救：响应头还没写，状态码与正文
-								// 都还能改 —— 用户全程看不到这次拒答
-								_ = resp.Body.Close()
-								e.remedyStreaming(ctx, w, r, view, resp.StatusCode, buffered, rec)
-								return
-							}
-						}
-					}
+			}
+
+			// 解析与是否已提交无关：即使已经在边读边转，也要靠收尾事件判断
+			// 「客户端断开时这条流到底完了没有」。解析成本很低。
+			for _, ev := range parser.Feed(chunk) {
+				if isStreamDoneEvent(ev) {
+					sawDone = true
 				}
-				if !committed && len(buffered) >= windowBytes {
-					if err := flushBuffered(); err != nil {
-						rec.Class = ClassUpstreamFailed
-						rec.Note = "写客户端失败: " + err.Error()
+				collectUpstreamEvent(rec, ev)
+				if canTransform && view != nil {
+					acc.WriteString(deltaText(ev))
+				}
+			}
+
+			// 判定与转发是两件事：
+			//   - 解析/累计正文一直做，用于如实记录"这条流是拒绝"
+			//   - 补救只在**尚未提交**、且拒绝出现在窗口内的文字上时做 ——
+			//     一旦内容已经写给客户端，再补救就是重复投递
+			if canTransform && view != nil && !sawRefusal && !committed {
+				if tm := e.tamper(); tm != nil && tm.IsRefusal(acc.String()) {
+					sawRefusal = true
+					if acc.Len() <= windowBytes {
+						// 丢弃缓冲、走补救：响应头还没写，状态码与正文
+						// 都还能改 —— 用户全程看不到这次拒答
+						_ = resp.Body.Close()
+						e.remedyStreaming(ctx, w, r, view, resp.StatusCode, buffered, rec)
 						return
 					}
 				}
 			}
+
+			// 窗口到期或缓冲够大：提交并转发。必须先把当前 chunk 放进缓冲
+			// 再判断 —— 旧实现先 flush 再 append，到期时正好到达的那一块
+			// 会永远留在缓冲里丢掉（2026-12 修）。
+			if !committed && (len(buffered) >= windowBytes || time.Now().After(deadline)) {
+				if err := flushBuffered(); err != nil {
+					rec.Class = ClassClientGone
+					rec.Note = i18n.T("remedy.client_write_failed", err.Error())
+					return
+				}
+			}
 		}
 		if rerr != nil {
-			if !errors.Is(rerr, io.EOF) {
+			switch {
+			case errors.Is(rerr, io.EOF):
+				// 正常结束
+			case errors.Is(rerr, context.Canceled),
+				errors.Is(rerr, context.DeadlineExceeded),
+				ctx.Err() != nil:
+				// 请求上下文被取消 = 客户端断开（r.Context() 一路传到上游请求）。
+				// 常见于 codex 收完流后正常退出；绝不能记成上游故障（issue #9）。
+				clientGone = true
+			default:
 				truncated = true
-				rec.Note = "上游流中断: " + rerr.Error()
+				rec.Note = i18n.T("remedy.upstream_interrupted", rerr.Error())
 			}
 			break
 		}
@@ -203,8 +218,8 @@ func (e *Engine) pumpStream(ctx context.Context, w http.ResponseWriter, r *http.
 
 	if !committed {
 		if err := flushBuffered(); err != nil {
-			rec.Class = ClassUpstreamFailed
-			rec.Note = "写客户端失败: " + err.Error()
+			rec.Class = ClassClientGone
+			rec.Note = i18n.T("remedy.client_write_failed", err.Error())
 			return
 		}
 	}
@@ -218,6 +233,14 @@ func (e *Engine) pumpStream(ctx context.Context, w http.ResponseWriter, r *http.
 		rec.Class = ClassRefused
 		if rec.Note == "" {
 			rec.Note = i18n.T("remedy.stream_refused")
+		}
+	case clientGone:
+		// 收尾事件已经看到 = 内容完整，客户端正常关连接；否则是中途离开。
+		if sawDone {
+			rec.Class = ClassHealthy
+		} else {
+			rec.Class = ClassClientGone
+			rec.Note = i18n.T("remedy.client_gone")
 		}
 	default:
 		rec.Class = ClassHealthy
@@ -263,6 +286,22 @@ func (e *Engine) remedyStreaming(ctx context.Context, w http.ResponseWriter, r *
 	e.writeResponse(w, out.State)
 	e.logf("info", "proxy: 流式补救 %s class=%s action=%s %dms",
 		rec.Path, rec.Class, rec.Action, time.Since(rec.TS).Milliseconds())
+}
+
+// isStreamDoneEvent 报告该事件是否标志一条回复流已经收尾。
+//
+// 上游可能写在 event 名里（response.completed），也可能只写在 data.type 里；
+// `[DONE]` 是 OpenAI chat 风格的收尾。两者都要认。
+func isStreamDoneEvent(ev sse.Event) bool {
+	if ev.Name == "response.completed" || ev.Name == "response.done" {
+		return true
+	}
+	data := strings.TrimSpace(ev.Data)
+	if data == "[DONE]" {
+		return true
+	}
+	return strings.Contains(data, `"type":"response.completed"`) ||
+		strings.Contains(data, `"type": "response.completed"`)
 }
 
 // deltaText 取一个 SSE 事件里的 delta 文本（增量事件才有，其他返回空串）。

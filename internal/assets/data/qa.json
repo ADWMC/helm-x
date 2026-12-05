@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-08-13",
+  "updated_at": "2026-12-05",
   "items": [
     {
       "question": "出现 no helmx.config.json 怎么办？",
@@ -21,6 +21,18 @@
     {
       "question": "为什么日志一直刷 /api/zxwn？",
       "answer": "这是旧版页面轮询产生的请求日志。最新版已对轮询接口降噪；关闭旧进程后再运行新版。"
+    },
+    {
+      "question": "打开 helm-x 后显示「127.0.0.1 拒绝了我们的连接请求」（ERR_CONNECTION_REFUSED）怎么办？",
+      "answer": "说明本地服务没起来，或端口被拦截。依次检查：1）helmx 进程是否还在运行（关闭终端会让 `helmx ui` 退出）；2）在终端执行 `helmx verify`，看「代理态一致」是否 PASS；3）查看日志 `~/.codex/helmx.log`；4）杀软/防火墙是否拦截 exe 或回环端口；5）端口被占用时修改 `listen_port`，或用 `helmx proxy --listen 1801` 换端口；6）Windows 确认已安装 WebView2。仍失败请附上 `helmx verify` 输出与日志。"
+    },
+    {
+      "question": "为什么请求记录里出现「客户端断开」（ClientGone）？",
+      "answer": "客户端在流收尾前主动断开了请求（例如 codex 提前退出或取消）。这不是上游故障，不会再被记成 UpstreamFailed：断开前已收到 response.completed / [DONE] 的按正常（Healthy）记录，只有中途离开才是 ClientGone。"
+    },
+    {
+      "question": "上游是本机网关（如 127.0.0.1:3425）能直接用吗？",
+      "answer": "可以。现在按端口区分「本机网关」与「本代理」：只有 base_url 指向本代理自己的监听端口时才判为代理态；端口不同的回环地址（本机 one-api / new-api / LiteLLM / Magpie / Clash 等）会作为真实上游，并在覆盖前存好还原点。"
     }
   ]
 }

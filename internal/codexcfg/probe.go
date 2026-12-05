@@ -2,6 +2,8 @@ package codexcfg
 
 import (
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +27,46 @@ type ActiveProvider struct {
 func (p ActiveProvider) IsLocalProxy() bool {
 	u := p.BaseURL
 	return strings.Contains(u, "127.0.0.1") || strings.Contains(u, "localhost") || strings.Contains(u, "[::1]")
+}
+
+// IsLocalProxyOn 按端口判定 base_url 是否指向**本代理自身**。
+//
+// issue #8 的根因：IsLocalProxy 只做字符串匹配，把 127.0.0.1:3425 这类
+// 「本机网关」也当成代理自己，于是无法把它当上游，启动直接死锁。
+// 这里补上端口维度：只有 host 是回环 **且** 端口等于本代理监听端口才算代理态。
+//
+// listenPort <= 0 表示调用方不知道端口，退回旧的 IsLocalProxy 语义（保守）。
+// 解析失败按代理态处理，避免把坏地址当成上游。
+func (p ActiveProvider) IsLocalProxyOn(listenPort int) bool {
+	if listenPort <= 0 {
+		return p.IsLocalProxy()
+	}
+	u, err := url.Parse(strings.TrimSpace(p.BaseURL))
+	if err != nil || u.Host == "" {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		return false
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		return true
+	}
+	return port == listenPort
+}
+
+// PortOf 从 URL 里取端口。取不到返回 false（调用方应退回不按端口判定）。
+func PortOf(rawURL string) (int, bool) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return 0, false
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		return 0, false
+	}
+	return port, true
 }
 
 // Probe 读取当前激活的 provider 及其 base_url。
@@ -66,12 +108,22 @@ func (h Home) Probe() (ActiveProvider, error) {
 //   - 若指向本地（代理态），则从还原点取原始地址
 //
 // 返回空串表示无法确定 —— 调用方应提示"config 里没有 base_url"。
-func (h Home) RelayURL() (string, error) {
+func (h Home) RelayURL() (string, error) { return h.RelayURLFor(0) }
+
+// RelayURLFor 与 RelayURL 相同，但按本代理监听端口区分「本机网关」与「本代理」。
+//
+// issue #8：base_url = 127.0.0.1:3425（本机网关）、代理监听 1800 时，
+// 旧实现把它当代理态去找还原点，找不到就返回空 → 上游判定死锁。
+func (h Home) RelayURLFor(listenPort int) (string, error) {
 	ap, err := h.Probe()
 	if err != nil {
 		return "", err
 	}
 	if !ap.IsLocalProxy() {
+		return ap.BaseURL, nil
+	}
+	// 回环但端口不是本代理：它本身就是上游（本机 one-api / Magpie / Clash 等）。
+	if !ap.IsLocalProxyOn(listenPort) {
 		return ap.BaseURL, nil
 	}
 
@@ -87,8 +139,10 @@ func (h Home) RelayURL() (string, error) {
 	if !ok || orig == "" {
 		return "", nil
 	}
-	if strings.Contains(orig, "127.0.0.1") {
-		return "", nil // 还原点里也是本地地址，无效
+	// 旧实现只要还原点里出现 127.0.0.1 就判无效，于是本机网关永远不能当上游。
+	// 现在只拒绝「还原点存的就是本代理地址」这种自指情形。
+	if (ActiveProvider{BaseURL: orig}).IsLocalProxyOn(listenPort) {
+		return "", nil
 	}
 	return orig, nil
 }
@@ -108,11 +162,12 @@ type InjectionState struct {
 // Proxied 报告 base_url 是否已指向本地代理。
 //
 // 用于界面显示"codex 是否正走本代理"，以及判断退出时是否需要还原。
-func (st InjectionState) Proxied() bool {
-	u := st.BaseURL
-	return strings.Contains(u, "127.0.0.1") ||
-		strings.Contains(u, "localhost") ||
-		strings.Contains(u, "[::1]")
+func (st InjectionState) Proxied() bool { return st.ProxiedOn(0) }
+
+// ProxiedOn 按本代理监听端口判断 codex 是否真的指向本代理。
+// listenPort <= 0 时退回「任意本地地址」的旧语义。
+func (st InjectionState) ProxiedOn(listenPort int) bool {
+	return (ActiveProvider{BaseURL: st.BaseURL}).IsLocalProxyOn(listenPort)
 }
 
 // 注入时写入的三个上下文默认键（与旧版 config.cpp:317-327 一致）。

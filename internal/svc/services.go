@@ -2,6 +2,7 @@ package svc
 
 import (
 	"context"
+	"net"
 	"sync"
 	"time"
 
@@ -110,6 +111,9 @@ type ProxyStatus struct {
 	Requests uint64                 `json:"requests"`
 	ByClass  map[proxy.Class]uint64 `json:"byClass"`
 	Proxied  bool                   `json:"proxied"` // codex 是否已指向本代理
+	// External 表示监听端口上其实是**另一个进程**（通常是 CLI 起的 helmx）。
+	// issue #8：GUI 之前只看本进程引擎，CLI 起的代理会显示成「已停止」。
+	External bool `json:"external,omitempty"`
 }
 
 // CodexState 是 codex 配置状态。
@@ -135,6 +139,16 @@ type WatchStatus struct {
 	LastError   string `json:"lastError,omitempty"`
 }
 
+// tcpAlive 尝试建立一次短连接，判断地址上是否有进程在监听。
+func tcpAlive(addr string) bool {
+	conn, err := net.DialTimeout("tcp", addr, 300*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
 // statusSnapshot 组装当前状态，多个服务共用。
 func (s *Services) statusSnapshot() (ProxyStatus, CodexState, WatchStatus) {
 	var ps ProxyStatus
@@ -149,6 +163,13 @@ func (s *Services) statusSnapshot() (ProxyStatus, CodexState, WatchStatus) {
 		}
 	} else {
 		ps.Listen = s.rt.Store.ListenAddress()
+	}
+
+	// 本进程没在跑，但监听端口上有进程应答 → 由其它进程（CLI）启动。
+	// 只做 300ms TCP 探测，失败不影响任何状态。
+	if !ps.Running && ps.Listen != "" && tcpAlive(ps.Listen) {
+		ps.Running = true
+		ps.External = true
 	}
 
 	var cs CodexState
@@ -169,7 +190,8 @@ func (s *Services) statusSnapshot() (ProxyStatus, CodexState, WatchStatus) {
 				cs.Tables = len(d.Tables())
 			}
 		}
-		ps.Proxied = in.Proxied()
+		port, _ := listenPortOf(ps.Listen)
+		ps.Proxied = in.ProxiedOn(port)
 	}
 
 	var ws WatchStatus

@@ -33,6 +33,14 @@ const (
 	ClassUpstreamFailed Class = "UpstreamFailed"
 	ClassMalformed      Class = "Malformed"
 	ClassUnresolved     Class = "Unresolved"
+	// ClassClientGone 是**客户端主动断开**：流还没收尾（没看到 response.completed /
+	// [DONE]）时客户端取消了请求上下文。它不是上游故障，也不是补救失败 ——
+	// 旧实现把读流时的 context.Canceled 一律记成 UpstreamFailed，等于把成功请求
+	// 标成失败（issue #9：唯一可用的健康指标不可信）。
+	//
+	// 若断开前已经收到收尾事件，则按 Healthy 记（内容已完整转发）；只有中途
+	// 断开才落到这一类。
+	ClassClientGone Class = "ClientGone"
 )
 
 // ResponseState 是对上游响应的判定结果。

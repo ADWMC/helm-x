@@ -38,7 +38,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			fmt.Fprintln(stdout, i18n.T("cli.proxy.no_home"))
 			return &ExitError{Code: 1}
 		}
-		done, rerr := home.RestoreProxy()
+		done, rerr := home.RestoreProxyOn(opts.listen)
 		if rerr != nil {
 			return rerr
 		}
@@ -56,7 +56,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		if !hasHome {
 			return &ExitError{Code: 2, Err: fmt.Errorf("%s", i18n.T("cli.proxy.need_home"))}
 		}
-		relay, rerr := home.RelayURL()
+		relay, rerr := home.RelayURLFor(opts.listen)
 		if rerr != nil || relay == "" {
 			return &ExitError{Code: 2, Err: fmt.Errorf("%s", i18n.T("cli.proxy.no_relay"))}
 		}
@@ -117,7 +117,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	})
 	if err != nil {
 		if applied {
-			_, _ = home.RestoreProxy()
+			_, _ = home.RestoreProxyOn(opts.listen)
 		}
 		_ = ln.Close()
 		return err
@@ -137,7 +137,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		fmt.Fprintln(stdout, i18n.T("cli.proxy.stopping"))
 	case err := <-errCh:
 		if applied {
-			restoreHome(rt, stdout)
+			restoreHome(rt, opts.listen, stdout)
 		}
 		return err
 	}
@@ -148,7 +148,7 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	case <-time.After(5 * time.Second):
 	}
 	if applied {
-		restoreHome(rt, stdout)
+		restoreHome(rt, opts.listen, stdout)
 	}
 	fmt.Fprintln(stdout, i18n.T("cli.proxy.stopped"))
 	return nil
@@ -158,12 +158,12 @@ func runProxy(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 //
 // 三重兜底思路（旧版也是三重，proxy.cpp:1412-1417）：
 // 信号处理 → 正常退出 → 手动 --restore。
-func restoreHome(rt *runtime.Runtime, stdout io.Writer) {
+func restoreHome(rt *runtime.Runtime, listenPort int, stdout io.Writer) {
 	home, ok := rt.Home()
 	if !ok {
 		return
 	}
-	done, err := home.RestoreProxy()
+	done, err := home.RestoreProxyOn(listenPort)
 	switch {
 	case err != nil:
 		fmt.Fprintf(stdout, i18n.T("cli.proxy.restore_failed"), err)

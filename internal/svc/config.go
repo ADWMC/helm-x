@@ -124,7 +124,8 @@ func (c *ConfigService) RestoreProxy() (ApplyResult, error) {
 	if !ok {
 		return ApplyResult{}, fmt.Errorf("%s", i18n.T("svc.config.no_dir"))
 	}
-	done, err := h.RestoreProxy()
+	port, _ := listenPortOf(c.s.rt.Store.ListenAddress())
+	done, err := h.RestoreProxyOn(port)
 	if err != nil {
 		return ApplyResult{OK: false, Message: err.Error()}, err
 	}

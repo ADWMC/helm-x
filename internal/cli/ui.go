@@ -47,7 +47,7 @@ func runUI(ctx context.Context, args []string, stdout io.Writer) error {
 
 	upstream := i18n.T("ui.not_started")
 	if home, ok := rt.Home(); ok {
-		if relay, err := home.RelayURL(); err == nil && relay != "" {
+		if relay, err := home.RelayURLFor(rt.Store.Get().ListenPort); err == nil && relay != "" {
 			upstream = relay
 		}
 	}

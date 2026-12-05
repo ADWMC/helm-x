@@ -230,7 +230,10 @@ func (e *Engine) handleBuffered(ctx context.Context, w http.ResponseWriter, r *h
 			rawBody:  attempt.Body,
 			Class:    ClassHealthy,
 		}
-		if !attempt.Complete || attempt.Status == 0 {
+		// 透传路径（请求体不可解析 / passthrough）不做内容判定，但**状态码仍要如实**：
+		// 旧实现只把"不完整 / status=0"记为失败，于是一份 404 错误体被记成 Healthy
+		// （issue #9 的附带观察）。这里把非 2xx 也归为上游失败，class 才能当健康指标用。
+		if !attempt.Complete || attempt.Status == 0 || attempt.Status < 200 || attempt.Status >= 300 {
 			st.Class = ClassUpstreamFailed
 		}
 	}

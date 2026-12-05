@@ -25,6 +25,7 @@ export type Verdict =
   | 'UpstreamFailed'
   | 'Malformed'
   | 'Unresolved'
+  | 'ClientGone'
 
 export interface VerdictStyle {
   /** 形状标记。七种必须互不相同，否则退回"只靠颜色"。 */
@@ -47,6 +48,8 @@ const VERDICT: Record<Verdict, { dot: string; color: string }> = {
   UpstreamFailed: { dot: '○', color: 'text-error' }, // 空心：没有内容
   Malformed: { dot: '◌', color: 'text-base-content/60' }, // 虚线圈：形态未知
   Unresolved: { dot: '◐', color: 'text-warning' }, // 半填充：补救未完成
+  // 右上四分之一圆：客户端中途离开，既非成功也非故障（issue #9）
+  ClientGone: { dot: '◔', color: 'text-base-content/70' },
 }
 
 const ORDER: Verdict[] = [
@@ -57,6 +60,7 @@ const ORDER: Verdict[] = [
   'UpstreamFailed',
   'Malformed',
   'Unresolved',
+  'ClientGone',
 ]
 
 /**

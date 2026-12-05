@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-08-13",
+  "updated_at": "2026-12-05",
   "items": [
     {
       "question": "What if it says \"no helmx.config.json\"?",
@@ -21,6 +21,18 @@
     {
       "question": "Why does the log keep hitting /api/zxwn?",
       "answer": "That is request logging produced by the old page's polling. The latest version quiets the polling endpoint; close the old process and run the new version."
+    },
+    {
+      "question": "After opening helm-x I see “127.0.0.1 refused to connect” (ERR_CONNECTION_REFUSED). What should I do?",
+      "answer": "The local service is not running or the port is blocked. Check in order: 1) is the helmx process still alive (closing the terminal stops `helmx ui`)? 2) run `helmx verify` and check “Proxy consistency”; 3) read `~/.codex/helmx.log`; 4) whether antivirus/firewall blocks the exe or loopback ports; 5) if the port is taken, change `listen_port` or run `helmx proxy --listen 1801`; 6) on Windows, confirm WebView2 is installed. If it still fails, attach the `helmx verify` output and the log."
+    },
+    {
+      "question": "Why do request records show “Client gone” (ClientGone)?",
+      "answer": "The client actively disconnected before the stream finished (for example codex exited or cancelled early). This is not an upstream failure and is no longer recorded as UpstreamFailed: if response.completed / [DONE] was already received it is recorded as Healthy; only a mid-stream disconnect becomes ClientGone."
+    },
+    {
+      "question": "Can I use a local gateway (e.g. 127.0.0.1:3425) as the upstream?",
+      "answer": "Yes. Local gateways and helm-x's own proxy are now distinguished by port: base_url is treated as proxy state only when it points at helm-x's own listen port. Loopback addresses on other ports (local one-api / new-api / LiteLLM / Magpie / Clash, etc.) are used as the real upstream, and a restore point is saved before overwriting."
     }
   ]
 }

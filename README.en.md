@@ -66,7 +66,7 @@ On Windows it ships as a single exe with no runtime dependencies; on Linux it is
 |---|---|
 | Local mapping proxy | Fully transparent except hop-by-hop headers (UA / Cookie / Authorization / X-*), so relays that validate request fingerprints still accept it; upstream retries cover 408 / 429 / 5xx / empty body / connection errors, count configurable (0 = unlimited) |
 | Prompt injection | 7 built-in prompts, sampled per session (N=1 means every session); three deploy semantics: system message in `input` / append to `instructions` / replace the official `base_instructions` |
-| Verdicts | Six classes; refusal only holds on 2xx, scans only the first 200 chars of a reply, skips overlong replies (trades misses for zero false positives) |
+| Verdicts | Eight classes (passed / rewritten / resent / policy block / upstream failed / unparsed / unresolved / client gone); refusal only holds on 2xx, scans only the first 200 chars of a reply, skips overlong replies (trades misses for zero false positives) |
 | Remedy ladder | Clean-session resend -> attach marker (add only, never delete) -> pass through as-is; cyber-security policy blocks are terminal and never retried |
 | Streaming | SSE first-segment buffer window 2048B / 400ms: a refusal inside the window discards the buffer and resends in a new session, invisible to the user; after the window it streams through |
 | Config injection | Point edits to `~/.codex/config.toml`, byte-for-byte reversible; restores on exit; auto-recovers on next launch after a hard kill |
@@ -246,6 +246,12 @@ scripts/                build.ps1 (Windows) / build.sh (Linux)
 tools/                  genassets / fakeupstream / verlang / contrast
 docs/                   design, plans, screenshots, transform guide
 ```
+
+## Troubleshooting
+
+- **After opening, the window/browser shows `127.0.0.1 refused to connect` / `ERR_CONNECTION_REFUSED`**: the local service is not running or the port is blocked. Check in order: whether the helmx process is alive (closing the terminal stops `helmx ui`), “Proxy consistency” in `helmx verify`, `~/.codex/helmx.log`, antivirus/firewall blocking the exe or loopback ports, a port conflict (change `listen_port` or use `--listen`), and whether WebView2 is installed on Windows. If it still fails, attach the `helmx verify` output and the log.
+- **Local gateway as upstream**: a loopback address on a **different port** (e.g. `127.0.0.1:3425`) is used as the real upstream; only helm-x's own listen port is treated as proxy state, and a restore point is saved before overwriting.
+- **`ClientGone` in records**: the client disconnected before the stream completed; this is not an upstream failure. A disconnect after `response.completed` / `[DONE]` is recorded as `Healthy`.
 
 ## Known limitations
 

@@ -3,12 +3,13 @@ package svc
 import (
 	"context"
 	"fmt"
-	"github.com/ADWMC/helm-x/internal/i18n"
 	"net"
+	"strconv"
 	"sync"
 
 	"github.com/ADWMC/helm-x/internal/codexcfg"
 	"github.com/ADWMC/helm-x/internal/config"
+	"github.com/ADWMC/helm-x/internal/i18n"
 	"github.com/ADWMC/helm-x/internal/proxy"
 	"github.com/ADWMC/helm-x/internal/watch"
 )
@@ -19,6 +20,19 @@ type ProxyService struct {
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
+}
+
+// listenPortOf 从 "127.0.0.1:1800" 形式的监听地址取端口。
+func listenPortOf(addr string) (int, bool) {
+	_, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 0, false
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return 0, false
+	}
+	return port, true
 }
 
 // Status 返回完整状态（代理 + 配置 + 守护），供总览页一次拉齐。
@@ -46,7 +60,10 @@ func (p *ProxyService) Start() error {
 	}
 	p.mu.Unlock()
 
-	ps, cs, _ := p.s.statusSnapshot()
+	_, cs, _ := p.s.statusSnapshot()
+
+	addr := p.s.rt.Store.ListenAddress()
+	listenPort, _ := listenPortOf(addr)
 
 	// 解析上游。
 	//
@@ -60,26 +77,23 @@ func (p *ProxyService) Start() error {
 	//   3. 再次启动：配置是代理态、还原点没了 → RelayURL 返回空 → 启动失败
 	//   4. 且因为启动失败，用户无法从界面里恢复 —— 只能手改 config.toml
 	//
-	// 正确做法：**先把当前 base_url 存成新的还原点，再拿它当上游**。
-	// 配置已经是代理态说明它此前是有效的上游地址，直接复用即可。
-	// 这样即便还原点丢失也能自愈，不会把用户卡死。
-	upstream := ps.Upstream
-
-	if upstream == "" {
-		if h, ok := p.s.rt.Home(); ok {
-			// 路径 1：正常情况 —— 配置指向真实上游
-			if relay, err := h.RelayURL(); err == nil && relay != "" {
-				upstream = relay
-			} else if ap, err := h.Probe(); err == nil && ap.BaseURL != "" && !ap.IsLocalProxy() {
-				// 路径 2：RelayURL 失败但当前 base_url 本身就不是本地地址。
-				// 直接用配置里的值。
-				upstream = ap.BaseURL
-			}
+	// issue #8 补充：本机网关（如 127.0.0.1:3425）与代理自身（127.0.0.1:1800）
+	// 必须按端口区分；前者本身就是上游，不能被当成代理态。
+	// RelayURLFor(listenPort) 已包含这个判断，这里再补一条兜底：
+	// base_url 是回环但端口不是本代理 → 直接当上游，并让 Apply 在写入前
+	// 把当前配置存成新的还原点（apply.go 已按端口判断）。
+	upstream := ""
+	if h, ok := p.s.rt.Home(); ok {
+		if relay, err := h.RelayURLFor(listenPort); err == nil && relay != "" {
+			upstream = relay
+		} else if ap, perr := h.Probe(); perr == nil && ap.BaseURL != "" && !ap.IsLocalProxyOn(listenPort) {
+			// 外部地址，或「端口不同的本机网关」：直接作为上游。
+			upstream = ap.BaseURL
 		}
 	}
 
 	if upstream == "" {
-		// 走到这里说明 base_url 指向本地、又没有还原点 ——
+		// 走到这里说明 base_url 指向本代理、又没有还原点 ——
 		// 原始上游已无从得知。给出可执行的处置，而不是一句"无法确定"。
 		return fmt.Errorf(i18n.T("svc.proxy.no_upstream"),
 			cs.BaseURL, cs.ConfigPath)
@@ -90,7 +104,6 @@ func (p *ProxyService) Start() error {
 	// 2026-10 audit 修的顺序问题：旧实现先写 codex 配置再 listen，
 	// 端口被占（上一次没退干净、或另一份 helmx 在跑）时配置已指向一个
 	// 起不来的端口 —— codex 立刻不可用，而用户只看到一句"代理异常退出"。
-	addr := p.s.rt.Store.ListenAddress()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf(i18n.T("svc.proxy.port_busy"), addr, err)
@@ -115,7 +128,7 @@ func (p *ProxyService) Start() error {
 	if err != nil {
 		// 起不来就把配置还原，别把用户留在"指向死端口"的状态
 		if h, ok := p.s.rt.Home(); ok {
-			_, _ = h.RestoreProxy()
+			_, _ = h.RestoreProxyOn(listenPort)
 		}
 		_ = ln.Close()
 		cancel()
@@ -159,7 +172,8 @@ func (p *ProxyService) Stop() error {
 		_ = e.Stop()
 	}
 	if h, ok := p.s.rt.Home(); ok {
-		if done, err := h.RestoreProxy(); err != nil {
+		port, _ := listenPortOf(p.s.rt.Store.ListenAddress())
+		if done, err := h.RestoreProxyOn(port); err != nil {
 			p.s.rt.Logger.Warn(i18n.T("svc.proxy.restore_fail_log"), err)
 		} else if done {
 			p.s.rt.Logger.Info("%s", i18n.T("cli.proxy.restored"))

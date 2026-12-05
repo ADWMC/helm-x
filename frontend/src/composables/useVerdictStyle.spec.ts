@@ -11,9 +11,10 @@ describe('useVerdictStyle', () => {
   const { styleOf, all } = useVerdictStyle()
 
   it('覆盖全部七种判定状态', () => {
-    // 七 = 原有六种 + CyberPolicy（上游网络安全策略拦截，2026-10-28 新增）
-    expect(all()).toHaveLength(7)
+    // 八 = 原有六种 + CyberPolicy（上游策略拦截） + ClientGone（客户端中途断开）
+    expect(all()).toHaveLength(8)
     expect(all()).toContain('CyberPolicy')
+    expect(all()).toContain('ClientGone')
   })
 
   // 策略拦截是**外部决定**，不属于我们补救成功，也不属于上游故障。

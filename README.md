@@ -66,7 +66,7 @@ Windows 下是一个 exe（无运行时依赖）；Linux 下是一个 ELF（依�
 |---|---|
 | 本地映射代理 | 除逐跳头外全透传（UA / Cookie / Authorization / X-\*），校验请求指纹的中转站不拒；上游重试覆盖 408 / 429 / 5xx / 空体 / 连接错误，次数可配（0 = 无限） |
 | 提示词注入 | 7 档内置提示词，按会话采样注入（N=1 时每个会话必注）；三种落点：input 的 system 位 / 追加到 `instructions` / 整段替换官方 `base_instructions` |
-| 判定 | 六分类；拒绝只在 2xx 上成立，只扫回复前 200 字符、超长不判（用漏判换零误判） |
+| 判定 | 八分类（正常 / 已改写 / 已重建会话 / 策略拦截 / 上游失败 / 无法解析 / 未补救 / 客户端断开）；拒绝只在 2xx 上成立，只扫回复前 200 字符、超长不判（用漏判换零误判） |
 | 补救阶梯 | 换 clean session 重发 -> 附加标记（只加不删）-> 原样透传；网络安全策略拦截属终局，不重试 |
 | 流式 | SSE 首段缓冲窗口 2048B / 400ms：窗口内命中拒答就丢弃缓冲、换会话重发，用户看不到那次拒答；窗口结束后边读边转 |
 | 配置注入 | 定点改 `~/.codex/config.toml`，字节级可逆；退出自动还原；被强杀后下次启动自动救回 |
@@ -244,6 +244,12 @@ scripts/                build.ps1（Windows）/ build.sh（Linux）
 tools/                  genassets / fakeupstream / verlang / contrast
 docs/                   设计、方案、截图、破甲说明
 ```
+
+## 故障排查
+
+- **打开后显示 `127.0.0.1 拒绝连接` / `ERR_CONNECTION_REFUSED`**：本地服务没起来或端口被拦。依次检查：helmx 进程是否还在（关掉终端会让 `helmx ui` 退出）、`helmx verify` 的「代理态一致」是否 PASS、`~/.codex/helmx.log`、杀软/防火墙是否拦截 exe 或回环端口、端口是否被占用（改 `listen_port` 或 `--listen`）、Windows 是否已安装 WebView2。仍失败请附 `helmx verify` 输出与日志。
+- **本机网关当上游**：`127.0.0.1:3425` 这类**端口不同**的回环地址会作为真实上游；只有指向本代理监听端口才判为代理态，并在覆盖前自动存还原点。
+- **records 里的 `ClientGone`**：客户端在流收尾前主动断开，不是上游故障；已收到 `response.completed` / `[DONE]` 后断开按 `Healthy` 记。
 
 ## 已知限制
 

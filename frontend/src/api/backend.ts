@@ -132,6 +132,7 @@ export type Verdict =
   | 'UpstreamFailed'
   | 'Malformed'
   | 'Unresolved'
+  | 'ClientGone'
 
 export interface ProxyStatus {
   running: boolean
@@ -140,6 +141,8 @@ export interface ProxyStatus {
   requests: number
   byClass: Record<string, number>
   proxied: boolean
+  /** 监听端口由其他进程（通常是 CLI 起的 helmx）占用 */
+  external?: boolean
 }
 
 export interface CodexState {

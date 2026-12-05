@@ -154,7 +154,7 @@ onMounted(() => {
       <button
         class="btn btn-sm active:scale-[.97]"
         :class="proxy?.running ? 'btn-error btn-outline' : 'btn-primary'"
-        :disabled="busy === 'proxy'"
+        :disabled="busy === 'proxy' || proxy?.external"
         @click="toggleProxy"
       >
         <span v-if="busy === 'proxy'" class="loading loading-spinner loading-xs" />
@@ -162,10 +162,13 @@ onMounted(() => {
       </button>
       <span class="font-mono text-[12px] text-base-content/60">{{ proxy?.listen }}</span>
       <span class="text-[12px] text-base-content/60">
-        {{ proxy?.running ? t('services.running') : t('services.stopped') }}
+        {{ proxy?.running
+          ? (proxy?.external ? t('services.runningExternal') : t('services.running'))
+          : t('services.stopped') }}
       </span>
     </div>
     <p class="mt-2 text-[12px] text-base-content/60">{{ t('services.proxyHint') }}</p>
+    <p v-if="proxy?.external" class="mt-1 text-[12px] text-warning">{{ t('services.externalHint') }}</p>
   </SectionCard>
 
   <SectionCard :title="t('services.watchTitle')" :meta="watch?.running ? t('services.running') : t('services.stopped')">
